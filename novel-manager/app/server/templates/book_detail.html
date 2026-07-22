@@ -1,0 +1,869 @@
+{# ==========================================================================
+   book_detail.html — 书籍详情页
+   豆包风格：全宽布局（无侧边栏）、data-table 章节表格
+   ========================================================================== #}
+{% extends "base.html" %}
+{% from "components/chapter_nav.html" import chapter_nav with context %}
+
+{% block title %}{{ book.title }} - 书籍详情{% endblock %}
+
+{# 覆写 body_content：全宽布局，无侧边栏 #}
+{% block body_content %}
+<div class="app-layout app-layout--no-sidebar">
+  <main class="app-content app-content--full" role="main">
+{# Toast 悬浮通知容器 #}
+<div class="toast-container" id="toast-container" aria-live="polite"></div>
+
+{# 序列化 flash 消息供 JS 读取 #}
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+    <script id="flash-data" type="application/json">[
+      {%- for category, message in messages -%}
+        {"category": "{{ category }}", "message": "{{ message|replace('"', '\\"') }}"}{% if not loop.last %},{% endif %}
+      {%- endfor -%}
+    ]</script>
+  {% endif %}
+{% endwith %}
+
+<div class="detail-layout">
+  {# ---- 左侧栏：封面 + 徽章 + 操作按钮 ---- #}
+  <aside class="detail-sidebar">
+    <div class="detail-cover">
+      {% if book.has_cover %}
+        <img src="{{ book.cover_url }}" alt="{{ book.title }} 封面">
+      {% else %}
+        <div class="book-card-placeholder" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+          </svg>
+        </div>
+      {% endif %}
+    </div>
+
+    {# 格式徽章 #}
+    {% if book.formats %}
+    <div class="detail-badges">
+      {% for fmt in book.formats %}
+        <span class="badge badge-{{ fmt.format|lower }}">{{ fmt.format }}</span>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    {# 评分显示 #}
+    {% if book.rating is not none and book.rating > 0 %}
+    <div class="rating-display mt-md">
+      <span class="rating-stars-10" aria-label="评分 {{ "%.1f"|format(book.rating) }} / 10 分">
+        {% set full_stars = (book.rating / 2)|int %}
+        {% set half_star = (book.rating % 2) >= 1 %}
+        {% for i in range(5) %}
+          {% if i < full_stars %}
+            &#9733;
+          {% elif i == full_stars and half_star %}
+            <span class="star-half">&#9733;</span>
+          {% else %}
+            <span class="star-empty">&#9733;</span>
+          {% endif %}
+        {% endfor %}
+      </span>
+      <span class="rating-numeric">{{ "%.1f"|format(book.rating) }}</span>
+    </div>
+    {% endif %}
+
+    {# 操作按钮 #}
+    <div class="detail-actions">
+      {# 开始阅读 — 始终显示，无章节时禁用 #}
+      {% set has_chapters = book.chapter_count and book.chapter_count > 0 %}
+      {% if has_chapters %}
+        <a href="{{ url_for('reader.read_book', book_id=book.id, chapter=1) }}" class="btn btn-primary btn-pill" style="justify-content: center;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
+            <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
+          </svg>
+          开始阅读
+        </a>
+      {% else %}
+        <button type="button" class="btn btn-primary btn-pill btn-disabled" style="justify-content: center;" onclick="showDetailToast('该书还没有正文内容，请先上传正文文件')">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
+            <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
+          </svg>
+          开始阅读
+        </button>
+      {% endif %}
+
+      {% set fmt_names = book.formats|map(attribute='format')|list if book.formats else [] %}
+
+      {# 有正文内容：显示统一下载按钮 #}
+      {% if has_chapters %}
+        <button class="btn btn-ghost" onclick="openModal('download-modal')">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          下载
+        </button>
+      {% else %}
+        {# 无正文内容：显示上传正文按钮 #}
+        <button class="btn btn-ghost" onclick="openModal('upload-content-modal')" style="color: var(--primary);">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="17 8 12 3 7 8"></polyline>
+            <line x1="12" y1="3" x2="12" y2="15"></line>
+          </svg>
+          上传正文
+        </button>
+      {% endif %}
+
+      <button class="btn btn-ghost" onclick="openModal('edit-modal')">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+          <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+        </svg>
+        编辑元数据
+      </button>
+
+      <button class="btn btn-danger" onclick="openModal('delete-modal')">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="3 6 5 6 21 6"></polyline>
+          <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+        </svg>
+        删除
+      </button>
+    </div>
+  </aside>
+
+  {# ---- 右侧主区域 ---- #}
+  <article class="detail-main">
+    <h1 class="detail-book-title">
+      {{ book.title }}
+      <a href="{{ url_for('main.index') }}" class="btn btn-ghost detail-back-btn" aria-label="返回书库">
+        &larr; 返回书库
+      </a>
+    </h1>
+    <div class="detail-book-author">
+      {% if book.authors %}
+        {% for author in book.authors %}
+          <a href="{{ url_for('main.search', search=author.name) }}">{{ author.name }}</a>{% if not loop.last %}、{% endif %}
+        {% endfor %}
+        <span class="text-muted"> / 著</span>
+      {% else %}
+        <span class="text-muted">未知作者</span>
+      {% endif %}
+      {% if book.status %}
+        <span class="detail-status-badge">{{ book.status }}</span>
+      {% endif %}
+    </div>
+
+    {# 紧凑元数据行 #}
+    <div class="detail-meta-grid">
+      {% if book.word_count %}
+      <span class="detail-meta-item"><span class="detail-meta-label">字数</span> <span class="detail-meta-value">{{ (book.word_count / 10000)|round(1) if book.word_count > 10000 else book.word_count }}{{ '万字' if book.word_count > 10000 else '字' }}</span></span>
+      {% endif %}
+      {% if book.chapter_count %}
+      <span class="detail-meta-item"><span class="detail-meta-label">章节</span> <span class="detail-meta-value">{{ book.chapter_count }} 章</span></span>
+      {% endif %}
+      {% if book.language %}
+      <span class="detail-meta-item"><span class="detail-meta-label">语言</span> <span class="detail-meta-value">{{ book.language }}</span></span>
+      {% endif %}
+      {% if book.timestamp %}
+      <span class="detail-meta-item"><span class="detail-meta-label">添加于</span> <span class="detail-meta-value">{{ book.timestamp[:10] }}</span></span>
+      {% endif %}
+      {% if book.pubdate %}
+      <span class="detail-meta-item"><span class="detail-meta-label">{% if book.publisher %}出版时间{% else %}完结时间{% endif %}</span> <span class="detail-meta-value">{{ book.pubdate|format_pubdate }}</span></span>
+      {% endif %}
+      {% if book.publisher %}
+      <span class="detail-meta-item"><span class="detail-meta-label">出版社</span> <span class="detail-meta-value">{{ book.publisher }}</span></span>
+      {% endif %}
+      {% if book.isbn %}
+      <span class="detail-meta-item"><span class="detail-meta-label">ISBN</span> <span class="detail-meta-value" style="font-family: monospace;">{{ book.isbn }}</span></span>
+      {% endif %}
+    </div>
+
+    {# 标签 + 系列 #}
+    <div class="detail-tags-row">
+      {% if book.tags %}
+      <div class="detail-tags">
+        {% for tag in book.tags %}<span class="tag-static">{{ tag.name }}</span>{% endfor %}
+      </div>
+      {% endif %}
+      {% if book.series %}
+      <span class="detail-series">
+        <span class="text-muted">系列：</span>
+        <a href="{{ url_for('main.index', series=book.series) }}">{{ book.series }}</a>
+        {% if book.series_index %}<span class="text-muted"> 第 {{ book.series_index }} 本</span>{% endif %}
+      </span>
+      {% endif %}
+    </div>
+
+    {# 别名 / 曾用名 #}
+    {% if book.alt_titles %}
+    <div class="detail-alt-titles" style="margin-bottom: var(--space-md);">
+      <span class="text-muted" style="font-size: 0.82rem;">别名：</span>
+      {% for t in book.alt_titles %}
+        <span class="tag-static" style="background: color-mix(in srgb, var(--primary) 5%, transparent); color: var(--primary); border-color: color-mix(in srgb, var(--primary) 18%, transparent);">{{ t }}</span>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    {# 简介 #}
+    {% if book.description %}
+    <div class="detail-description">
+      <h3>内容简介</h3>
+      <div class="detail-description-text">{{ book.description|e }}</div>
+    </div>
+    {% else %}
+    <div class="detail-description detail-description-empty">
+      <p class="text-muted">暂无简介</p>
+    </div>
+    {% endif %}
+
+    {# 章节目录 — 始终显示 #}
+    <div class="chapter-order-bar">
+      <span class="chapter-count-label">共 {{ chapters|length }} 章</span>
+      {% if chapters %}
+      <div class="chapter-sort-toggle">
+        <button class="chapter-sort-btn {% if chapter_order == 'asc' or not chapter_order %}active{% endif %}" onclick="switchChapterOrder('asc')" type="button">正序</button>
+        <button class="chapter-sort-btn {% if chapter_order == 'desc' %}active{% endif %}" onclick="switchChapterOrder('desc')" type="button">倒序</button>
+      </div>
+      {% endif %}
+    </div>
+
+    {% if chapters %}
+      <div id="chapter-list-container">
+        {{ chapter_nav(chapters, book.id, book_pubdate=book.pubdate, is_publication=(book.publisher != None and book.publisher != '')) }}
+      </div>
+    {% else %}
+      <div class="chapters-empty">
+        <div class="chapters-empty-icon" aria-hidden="true">
+          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+            <polyline points="14 2 14 8 20 8"></polyline>
+            <line x1="12" y1="18" x2="12" y2="12"></line>
+            <line x1="9" y1="15" x2="15" y2="15"></line>
+          </svg>
+        </div>
+        <p class="chapters-empty-text">暂无章节内容</p>
+        <p class="chapters-empty-hint">上传 TXT 或 EPUB 正文文件后，系统将自动拆分章节</p>
+      </div>
+    {% endif %}
+  </article>
+</div>
+
+{# ==========================================================================
+   下载格式选择弹窗（动态格式状态）
+   ========================================================================== #}
+<div class="modal-overlay" id="download-modal" role="dialog" aria-labelledby="download-modal-title" aria-modal="true">
+  <div class="modal" style="max-width: 380px;">
+    <div class="modal-header">
+      <h2 class="modal-title" id="download-modal-title">选择下载格式</h2>
+      <button class="modal-close" onclick="closeModal('download-modal')" aria-label="关闭">&times;</button>
+    </div>
+    <div class="modal-body" style="padding: 0;">
+      <div class="download-format-list" id="download-format-list">
+        <div class="download-format-loading" style="padding:var(--space-lg);text-align:center;color:var(--muted-foreground);">
+          正在检查格式状态...
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{# ==========================================================================
+   编辑元数据模态框
+   ========================================================================== #}
+<div class="modal-overlay" id="edit-modal" role="dialog" aria-labelledby="edit-modal-title" aria-modal="true">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 class="modal-title" id="edit-modal-title">编辑元数据</h2>
+      <button class="modal-close" onclick="closeModal('edit-modal')" aria-label="关闭">&times;</button>
+    </div>
+    <form method="POST" action="{{ url_for('main.edit_book', book_id=book.id) }}" enctype="multipart/form-data">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="modal-body">
+        {# 封面上传区域 #}
+        <div class="form-group">
+          <label class="form-label">封面图片</label>
+          <div class="cover-upload-row">
+            <div class="cover-preview-box" id="cover-preview-box">
+              {% if book.has_cover %}
+                <img src="{{ book.cover_url }}" alt="当前封面" id="cover-preview-img">
+              {% else %}
+                <div class="cover-preview-placeholder" id="cover-preview-placeholder">
+                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                    <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                    <polyline points="21 15 16 10 5 21"></polyline>
+                  </svg>
+                  <span>暂无封面</span>
+                </div>
+              {% endif %}
+            </div>
+            <div class="cover-upload-actions">
+              <label class="btn btn-ghost cover-upload-btn" tabindex="0">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                  <polyline points="17 8 12 3 7 8"></polyline>
+                  <line x1="12" y1="3" x2="12" y2="15"></line>
+                </svg>
+                选择封面图
+                <input type="file" name="cover" id="cover-file-input" accept="image/jpeg,image/png,image/webp,image/gif" style="display: none;" onchange="handleCoverSelect(this)">
+              </label>
+              <span class="cover-upload-hint">支持 JPG、PNG、WebP、GIF，最大 10MB</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="inline-edit-row">
+          <div class="form-group">
+            <label for="edit-title" class="form-label">书名</label>
+            <input type="text" id="edit-title" name="title" class="form-input" value="{{ book.title }}" required>
+          </div>
+          <div class="form-group">
+            <label for="edit-authors" class="form-label">作者（用逗号分隔多个作者）</label>
+            <input type="text" id="edit-authors" name="authors" class="form-input"
+                   value="{% if book.authors %}{% for author in book.authors %}{{ author.name }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="edit-description" class="form-label">内容简介</label>
+          <textarea id="edit-description" name="description" class="form-textarea" rows="5">{{ book.description or '' }}</textarea>
+        </div>
+
+        <div class="inline-edit-row">
+          <div class="form-group">
+            <label for="edit-publisher" class="form-label">出版社</label>
+            <input type="text" id="edit-publisher" name="publisher" class="form-input" value="{{ book.publisher or '' }}">
+          </div>
+          <div class="form-group">
+            <label for="edit-pubdate" class="form-label">出版/完结时间</label>
+            <input type="text" id="edit-pubdate" name="pubdate" class="form-input" value="{{ book.pubdate or '' }}" placeholder="如 2024-03-15">
+            <span class="form-hint" style="font-size:0.72rem;color:var(--muted-foreground);">出版书籍填出版日期，网络连载填完结日期</span>
+          </div>
+          <div class="form-group">
+            <label for="edit-isbn" class="form-label">ISBN</label>
+            <input type="text" id="edit-isbn" name="isbn" class="form-input" value="{{ book.isbn or '' }}">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="edit-tags" class="form-label">标签（用逗号分隔）</label>
+          <input type="text" id="edit-tags" name="tags" class="form-input"
+                 value="{% if book.tags %}{% for tag in book.tags %}{{ tag.name }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}">
+        </div>
+
+        <div class="form-group">
+          <label for="edit-alt-titles" class="form-label">别名 / 曾用名（用逗号分隔多个书名）</label>
+          <input type="text" id="edit-alt-titles" name="alt_titles" class="form-input"
+                 value="{% if book.alt_titles %}{{ book.alt_titles | join(', ') }}{% endif %}"
+                 placeholder="例如：斗破苍穹, 斗破">
+          <span class="form-hint">不同网站、不同时期可能使用不同书名，记录于此便于查重和管理</span>
+        </div>
+
+        <div class="form-group">
+          <label for="edit-status" class="form-label">状态</label>
+          <select id="edit-status" name="status" class="form-input" style="width:auto;">
+            {% for s in (all_shelves or []) %}
+            <option value="{{ s.name }}" {% if book.status == s.name %}selected{% endif %}>
+              {{ s.name }}
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="edit-folder" class="form-label">分组</label>
+          <select id="edit-folder" name="folder_id" class="form-input" style="width:auto;">
+            <option value="">— 未分类 —</option>
+            {% for f in (all_folders or []) %}
+            <option value="{{ f.id }}" {% if book.folders and book.folders[0].id == f.id %}selected{% endif %}>
+              {{ f.name }}
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">评分（满分10分）</label>
+          <div class="rating-edit-row">
+            <input type="range" id="edit-rating-slider" class="rating-slider"
+                   min="0" max="10" step="0.1" value="{{ book.rating or 0 }}">
+            <input type="number" id="edit-rating-input" name="rating" class="form-input rating-number-input"
+                   min="0" max="10" step="0.1" value="{{ book.rating or 0 }}" placeholder="0.0~10.0">
+            <span class="rating-slider-label" id="rating-slider-label">{{ "%.1f"|format(book.rating or 0) }} 分</span>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" onclick="closeModal('edit-modal')">取消</button>
+        <button type="submit" class="btn btn-primary">保存更改</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{# ==========================================================================
+   删除确认模态框
+   ========================================================================== #}
+<div class="modal-overlay" id="delete-modal" role="dialog" aria-labelledby="delete-modal-title" aria-modal="true">
+  <div class="modal" style="max-width: 400px;">
+    <div class="modal-header">
+      <h2 class="modal-title" id="delete-modal-title">确认删除</h2>
+      <button class="modal-close" onclick="closeModal('delete-modal')" aria-label="关闭">&times;</button>
+    </div>
+    <div class="modal-body">
+      <p>确定要删除 <strong>{{ book.title }}</strong> 吗？</p>
+      <p class="text-muted" style="font-size: 0.85rem; margin-top: 8px;">此操作不可撤销，将永久删除书籍及其所有章节数据。</p>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-ghost" onclick="closeModal('delete-modal')">取消</button>
+      <form method="POST" action="{{ url_for('main.delete_book_page', book_id=book.id) }}" style="display: inline;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-danger">确认删除</button>
+      </form>
+    </div>
+  </div>
+</div>
+  </main>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+{# 评分滑块与数字输入联动 #}
+<script>
+(function() {
+  'use strict';
+  var slider = document.getElementById('edit-rating-slider');
+  var numInput = document.getElementById('edit-rating-input');
+  var label = document.getElementById('rating-slider-label');
+  if (!slider || !numInput || !label) return;
+
+  function syncFromSlider() {
+    var val = parseFloat(slider.value);
+    numInput.value = val;
+    label.textContent = val.toFixed(1) + ' 分';
+  }
+  function syncFromInput() {
+    var val = parseFloat(numInput.value);
+    if (isNaN(val)) return;
+    val = Math.max(0, Math.min(10, val));
+    slider.value = val;
+    label.textContent = val.toFixed(1) + ' 分';
+  }
+
+  slider.addEventListener('input', syncFromSlider);
+   numInput.addEventListener('input', syncFromInput);
+ })();
+</script>
+
+{# 封面预览 #}
+<script>
+function handleCoverSelect(input) {
+  var file = input.files[0];
+  if (!file) return;
+
+  // 校验类型
+  var allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+  if (allowed.indexOf(file.type) === -1) {
+    alert('仅支持 JPG、PNG、WebP、GIF 格式的图片');
+    input.value = '';
+    return;
+  }
+
+  // 校验大小
+  if (file.size > 10 * 1024 * 1024) {
+    alert('封面文件不能超过 10MB');
+    input.value = '';
+    return;
+  }
+
+  // 显示预览
+  var reader = new FileReader();
+  reader.onload = function(e) {
+    var box = document.getElementById('cover-preview-box');
+    var oldImg = document.getElementById('cover-preview-img');
+    var oldPh = document.getElementById('cover-preview-placeholder');
+
+    if (oldPh) oldPh.style.display = 'none';
+
+    if (oldImg) {
+      oldImg.src = e.target.result;
+    } else {
+      var img = document.createElement('img');
+      img.id = 'cover-preview-img';
+      img.src = e.target.result;
+      img.alt = '封面预览';
+      box.appendChild(img);
+    }
+  };
+  reader.readAsDataURL(file);
+}
+</script>
+
+<script>
+  // ── 页面内 toast 提示（替代原生 alert） ──
+  function showDetailToast(message) {
+    var container = document.getElementById('toast-container');
+    if (!container) {
+      container = document.createElement('div');
+      container.id = 'toast-container';
+      container.className = 'toast-container';
+      container.setAttribute('aria-live', 'polite');
+      document.body.appendChild(container);
+    }
+    var toast = document.createElement('div');
+    toast.className = 'toast toast-message';
+    toast.textContent = message;
+    container.appendChild(toast);
+    setTimeout(function() { if (toast.parentNode) toast.remove(); }, 4000);
+  }
+
+  // ── flash 消息 toast ──
+(function() {
+  'use strict';
+  var flashEl = document.getElementById('flash-data');
+  if (!flashEl) return;
+
+  try {
+    var messages = JSON.parse(flashEl.textContent);
+    var container = document.getElementById('toast-container');
+
+    messages.forEach(function(msg) {
+      var toast = document.createElement('div');
+      var category = msg.category || 'message';
+      toast.className = 'toast toast-' + category;
+      toast.textContent = msg.message;
+      container.appendChild(toast);
+
+      // 3.5 秒后自动移除
+      setTimeout(function() {
+        if (toast.parentNode) {
+          toast.remove();
+        }
+      }, 3500);
+    });
+  } catch (e) {
+    // 解析失败时静默忽略
+  }
+})();
+</script>
+<script src="{{ url_for('static', filename='js/pages/book-detail.js') }}"></script>
+
+{# ==========================================================================
+   上传正文模态框
+   ========================================================================== #}
+<div class="modal-overlay" id="upload-content-modal" role="dialog" aria-labelledby="upload-content-title" aria-modal="true">
+  <div class="modal" style="max-width: 480px;">
+    <div class="modal-header">
+      <h2 class="modal-title" id="upload-content-title">上传正文内容</h2>
+      <button class="modal-close" onclick="closeModal('upload-content-modal')" aria-label="关闭">&times;</button>
+    </div>
+    <div class="modal-body">
+      <p style="font-size:0.85rem;color:var(--muted-foreground);margin-bottom:var(--space-md);">
+        为 <strong>{{ book.title }}</strong> 上传 TXT 或 EPUB 正文文件，系统将自动拆分章节。
+      </p>
+
+      {# 上传区 #}
+      <div class="upload-zone" id="upload-content-zone" style="border:2px dashed var(--border);border-radius:var(--radius-md);padding:var(--space-lg);text-align:center;cursor:pointer;margin-bottom:var(--space-md);transition:border-color var(--transition-fast);">
+        <div class="upload-zone-text" style="color:var(--muted-foreground);">点击选择文件，或将文件拖放到此处</div>
+        <div class="upload-zone-hint" style="font-size:0.78rem;color:var(--muted-foreground);margin-top:4px;">支持 .txt 和 .epub 格式，上限 100MB</div>
+        <input type="file" id="upload-content-file" accept=".txt,.epub" style="display:none;">
+      </div>
+      <div id="upload-content-filename" style="font-size:0.8rem;color:var(--primary);margin-bottom:var(--space-sm);display:none;"></div>
+
+      {# 章节正则（可折叠） #}
+      <details style="margin-bottom:var(--space-md);">
+        <summary style="cursor:pointer;font-size:0.82rem;color:var(--muted-foreground);">自定义章节拆分正则（可选）</summary>
+        <div style="margin-top:var(--space-sm);">
+          <div style="display:flex;gap:var(--space-xs);margin-bottom:var(--space-sm);flex-wrap:wrap;">
+            <span class="regex-example-btn" style="font-size:0.7rem;padding:2px 8px;border:1px solid var(--border);border-radius:var(--radius-btn);cursor:pointer;background:var(--secondary);" onclick="document.getElementById('upload-regex').value=this.dataset.regex">^第\d+章</span>
+            <span class="regex-example-btn" style="font-size:0.7rem;padding:2px 8px;border:1px solid var(--border);border-radius:var(--radius-btn);cursor:pointer;background:var(--secondary);" onclick="document.getElementById('upload-regex').value=this.dataset.regex">^第[一二三四五六七八九十百千\d]+章</span>
+            <span class="regex-example-btn" style="font-size:0.7rem;padding:2px 8px;border:1px solid var(--border);border-radius:var(--radius-btn);cursor:pointer;background:var(--secondary);" onclick="document.getElementById('upload-regex').value=this.dataset.regex">^Chapter\s+\d+</span>
+          </div>
+          <input type="text" id="upload-regex" class="form-input" placeholder="留空使用默认拆分规则" style="font-size:0.82rem;">
+        </div>
+      </details>
+
+      {# 进度条 #}
+      <div id="upload-content-progress" style="display:none;margin-bottom:var(--space-sm);">
+        <div style="height:6px;background:var(--border);border-radius:3px;overflow:hidden;">
+          <div id="upload-content-progress-fill" style="height:100%;width:0%;background:var(--primary);transition:width 0.3s ease;"></div>
+        </div>
+        <div id="upload-content-progress-text" style="font-size:0.75rem;color:var(--muted-foreground);margin-top:4px;text-align:center;">0%</div>
+      </div>
+      <div id="upload-content-error" style="color:var(--destructive);font-size:0.8rem;display:none;"></div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-ghost" onclick="closeModal('upload-content-modal')">取消</button>
+      <button type="button" class="btn btn-primary" id="upload-content-btn" onclick="submitContentUpload()">开始上传</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  'use strict';
+  var zone = document.getElementById('upload-content-zone');
+  var fileInput = document.getElementById('upload-content-file');
+  var filenameEl = document.getElementById('upload-content-filename');
+  if (!zone || !fileInput) return;
+
+  zone.addEventListener('click', function() { fileInput.click(); });
+
+  fileInput.addEventListener('change', function() {
+    if (fileInput.files.length > 0) {
+      filenameEl.textContent = '已选择: ' + fileInput.files[0].name + ' (' + formatUploadSize(fileInput.files[0].size) + ')';
+      filenameEl.style.display = '';
+    }
+  });
+
+  zone.addEventListener('dragover', function(e) { e.preventDefault(); zone.style.borderColor = 'var(--primary)'; });
+  zone.addEventListener('dragleave', function() { zone.style.borderColor = ''; });
+  zone.addEventListener('drop', function(e) {
+    e.preventDefault();
+    zone.style.borderColor = '';
+    if (e.dataTransfer.files.length > 0) {
+      fileInput.files = e.dataTransfer.files;
+      filenameEl.textContent = '已选择: ' + e.dataTransfer.files[0].name + ' (' + formatUploadSize(e.dataTransfer.files[0].size) + ')';
+      filenameEl.style.display = '';
+    }
+  });
+
+  function formatUploadSize(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+  }
+})();
+
+async function submitContentUpload() {
+  var fileInput = document.getElementById('upload-content-file');
+  var btn = document.getElementById('upload-content-btn');
+  var progressWrap = document.getElementById('upload-content-progress');
+  var progressFill = document.getElementById('upload-content-progress-fill');
+  var progressText = document.getElementById('upload-content-progress-text');
+  var errorEl = document.getElementById('upload-content-error');
+
+  if (!fileInput.files.length) {
+    errorEl.textContent = '请先选择要上传的文件';
+    errorEl.style.display = '';
+    return;
+  }
+
+  var file = fileInput.files[0];
+  var ext = file.name.split('.').pop().toLowerCase();
+  if (ext !== 'txt' && ext !== 'epub') {
+    errorEl.textContent = '不支持的文件格式，请上传 .txt 或 .epub 文件';
+    errorEl.style.display = '';
+    return;
+  }
+
+  errorEl.style.display = 'none';
+  btn.disabled = true;
+  btn.textContent = '上传中...';
+  progressWrap.style.display = '';
+
+  var formData = new FormData();
+  formData.append('file', file);
+  var regexVal = document.getElementById('upload-regex').value.trim();
+  if (regexVal) formData.append('chapter_regex', regexVal);
+
+  var xhr = new XMLHttpRequest();
+  xhr.open('POST', '/api/books/{{ book.id }}/upload-content', true);
+
+  xhr.upload.addEventListener('progress', function(e) {
+    if (e.lengthComputable) {
+      var pct = Math.round((e.loaded / e.total) * 100);
+      progressFill.style.width = pct + '%';
+      progressText.textContent = pct + '%';
+    }
+  });
+
+  xhr.addEventListener('load', function() {
+    btn.disabled = false;
+    btn.textContent = '开始上传';
+    if (xhr.status >= 200 && xhr.status < 300) {
+      var resp = JSON.parse(xhr.responseText);
+      closeModal('upload-content-modal');
+      // 直接跳转到当前书籍详情页，触发完整重渲染
+      window.location.href = window.location.href.split('#')[0];
+    } else {
+      try {
+        var err = JSON.parse(xhr.responseText);
+        errorEl.textContent = err.error || '上传失败';
+      } catch (e) {
+        errorEl.textContent = '上传失败（HTTP ' + xhr.status + '）';
+      }
+      errorEl.style.display = '';
+      progressWrap.style.display = 'none';
+    }
+  });
+
+  xhr.addEventListener('error', function() {
+    btn.disabled = false;
+    btn.textContent = '开始上传';
+    errorEl.textContent = '网络错误，请重试';
+    errorEl.style.display = '';
+    progressWrap.style.display = 'none';
+  });
+
+  xhr.send(formData);
+}
+
+// ── 章节排序无刷新切换 ──
+var currentChapterOrder = '{{ chapter_order }}';
+
+function switchChapterOrder(order) {
+  if (order === currentChapterOrder) return;
+  currentChapterOrder = order;
+
+  // 更新排序按钮状态
+  document.querySelectorAll('.chapter-sort-btn').forEach(function(btn) {
+    btn.classList.toggle('active', btn.textContent.trim().includes(order === 'asc' ? '正序' : '倒序'));
+  });
+
+  // 更新 URL hash（不触发页面刷新）
+  var url = new URL(window.location);
+  url.searchParams.set('chapter_order', order);
+  window.history.replaceState({}, '', url);
+
+  // 加载中状态
+  var container = document.getElementById('chapter-list-container');
+  if (container) {
+    container.style.opacity = '0.5';
+    container.style.transition = 'opacity 0.15s ease';
+  }
+
+  fetch('/book/{{ book.id }}/chapters?chapter_order=' + order + '&t=' + Date.now())
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      var html = renderChapterNav(data.chapters, data.book_id, data.book_pubdate, data.is_publication);
+      if (container) {
+        container.innerHTML = html;
+        container.style.opacity = '1';
+      }
+      // 更新章节计数
+      var label = document.querySelector('.chapter-count-label');
+      if (label) label.textContent = '共 ' + data.chapters.length + ' 章';
+    })
+    .catch(function() {
+      if (container) container.style.opacity = '1';
+    });
+}
+
+function renderChapterNav(chapters, bookId, bookPubdate, isPublication) {
+  var html = '<nav class="table-container" aria-label="章节目录">';
+  html += '<div class="table-header"><span class="table-header-title">章节目录</span>';
+  html += '<span class="text-muted" style="font-size:0.82rem;">共 ' + chapters.length + ' 章</span></div>';
+  html += '<table class="table"><thead><tr>';
+  html += '<th class="col-num" scope="col">#</th>';
+  html += '<th class="col-title" scope="col">章节标题</th>';
+  html += '</tr></thead><tbody>';
+
+  chapters.forEach(function(ch) {
+    var url = '/read/' + bookId + '?chapter=' + ch.index_num;
+    html += '<tr class="chapter-row" onclick="window.location.href=\'' + url + '\'" role="link" tabindex="0"';
+    html += ' aria-label="第 ' + ch.index_num + ' 章: ' + ch.title + '"';
+    html += ' onkeydown="if(event.key===\'Enter\'){window.location.href=\'' + url + '\'}">';
+    html += '<td class="col-num">' + ch.index_num + '</td>';
+    html += '<td class="col-title"><a href="' + url + '">' + ch.title + '</a></td>';
+    html += '</tr>';
+  });
+
+  html += '</tbody></table></nav>';
+  return html;
+}
+</script>
+
+{# ── 下载弹窗动态格式状态 ── #}
+<script>
+(function() {
+  'use strict';
+  var bookId = {{ book.id }};
+  var formatList = document.getElementById('download-format-list');
+
+  var FORMAT_META = {
+    'EPUB': {
+      name: 'EPUB', desc: '通用电子书格式，支持图文混排',
+      icon: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>'
+    },
+    'TXT': {
+      name: 'TXT (ZIP)', desc: 'ZIP压缩包，含TXT+封面+元数据',
+      icon: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>'
+    }
+  };
+
+  window.refreshDownloadModal = function() {
+    if (!formatList) return;
+    formatList.innerHTML = '<div class="download-format-loading" style="padding:var(--space-lg);text-align:center;color:var(--muted-foreground);">正在检查格式状态...</div>';
+    fetch('/export/' + bookId + '/formats-status?t=' + Date.now())
+      .then(function(r) { return r.json(); })
+      .then(function(data) {
+        var supported = data.supported || ['EPUB', 'TXT'];
+        var formats = data.formats || {};
+        var html = '';
+        supported.forEach(function(fmt) {
+          var status = formats[fmt] || 'not_available';
+          var meta = FORMAT_META[fmt] || { name: fmt, desc: '', icon: '' };
+          if (status === 'available') {
+            html += '<a href="/export/' + bookId + '/' + fmt.toLowerCase() + '" class="download-format-item download-format-available">';
+            html += '<span class="download-format-icon">' + meta.icon + '</span>';
+            html += '<span class="download-format-info"><span class="download-format-name">' + meta.name + '</span>';
+            html += '<span class="download-format-desc">' + meta.desc + ' <span class="format-badge format-badge-ok">已有此格式</span></span></span>';
+            html += '<span class="download-format-arrow">&rarr;</span></a>';
+          } else if (status === 'outdated') {
+            html += '<div class="download-format-item download-format-outdated">';
+            html += '<span class="download-format-icon">' + meta.icon + '</span>';
+            html += '<span class="download-format-info"><span class="download-format-name">' + meta.name + '</span>';
+            html += '<span class="download-format-desc" style="color:#d97706;">内容已更新，<button type="button" class="format-regen-btn" onclick="convertFormat(\'' + fmt.toLowerCase() + '\')">重新生成</button></span></span>';
+            html += '<a href="/export/' + bookId + '/' + fmt.toLowerCase() + '" class="download-format-arrow" title="下载旧版本">&darr;</a></div>';
+          } else {
+            html += '<div class="download-format-item download-format-missing">';
+            html += '<span class="download-format-icon">' + meta.icon + '</span>';
+            html += '<span class="download-format-info"><span class="download-format-name">' + meta.name + '</span>';
+            html += '<span class="download-format-desc"><button type="button" class="format-convert-btn" onclick="convertFormat(\'' + fmt.toLowerCase() + '\')">生成此格式</button></span></span></div>';
+          }
+        });
+        formatList.innerHTML = html;
+      })
+      .catch(function() {
+        formatList.innerHTML = '<div style="padding:var(--space-lg);text-align:center;color:var(--muted-foreground);">加载失败，请重试</div>';
+      });
+  };
+
+  var _origOpen = window.openModal;
+  window.openModal = function(id) {
+    _origOpen(id);
+    if (id === 'download-modal') window.refreshDownloadModal();
+  };
+})();
+
+function convertFormat(format) {
+  var list = document.getElementById('download-format-list');
+  if (!list) return;
+  list.innerHTML = '<div class="download-format-loading" style="padding:var(--space-lg);text-align:center;color:var(--muted-foreground);">正在生成 ' + format.toUpperCase() + ' 格式...</div>';
+  var xhr = new XMLHttpRequest();
+  xhr.open('POST', '/export/{{ book.id }}/convert/' + format, true);
+  xhr.responseType = 'blob';
+  xhr.onload = function() {
+    if (xhr.status === 200) {
+      var blob = xhr.response;
+      var a = document.createElement('a');
+      a.href = window.URL.createObjectURL(blob);
+      a.download = 'export.' + (format === 'epub' ? 'epub' : 'zip');
+      document.body.appendChild(a); a.click();
+      window.URL.revokeObjectURL(a.href); a.remove();
+      window.refreshDownloadModal();
+    } else {
+      list.innerHTML = '<div style="padding:var(--space-lg);text-align:center;color:var(--destructive);">转换失败，请重试</div>';
+    }
+  };
+  xhr.onerror = function() {
+    list.innerHTML = '<div style="padding:var(--space-lg);text-align:center;color:var(--destructive);">网络错误，请重试</div>';
+  };
+  xhr.send();
+}
+</script>
+{% endblock %}

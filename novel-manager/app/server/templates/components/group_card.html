@@ -1,0 +1,34 @@
+{# ==========================================================================
+   group_card.html — 分组卡片组件（网格视图顶部，书籍预览堆叠 + 点击展开弹窗）
+   ========================================================================== #}
+<div class="group-card" role="article" aria-label="分组：{{ f.name }}" data-folder-id="{{ f.id }}">
+  <button class="group-card-inner" onclick="openGroupBooksModal({{ f.id }})" aria-label="查看分组 {{ f.name }}">
+    {# 封面堆叠预览（最多4层） #}
+    <div class="group-card-covers">
+      <div class="group-cover-stack">
+        <div class="group-cover-layer" style="--stack-index: 3"></div>
+        <div class="group-cover-layer" style="--stack-index: 2"></div>
+        <div class="group-cover-layer" style="--stack-index: 1"></div>
+        <div class="group-cover-layer group-cover-front">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+          </svg>
+        </div>
+      </div>
+    </div>
+    <div class="group-card-info">
+      <div class="group-card-name">{{ f.name }}</div>
+      <div class="group-card-count" id="group-count-{{ f.id }}">加载中...</div>
+    </div>
+  </button>
+
+  {# 快速操作菜单 #}
+  <button class="book-card-menu-btn" onclick="event.preventDefault(); event.stopPropagation(); openGroupMenuForCard({{ f.id }})"
+          aria-label="分组操作" title="分组">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+      <circle cx="12" cy="5" r="2"/>
+      <circle cx="12" cy="12" r="2"/>
+      <circle cx="12" cy="19" r="2"/>
+    </svg>
+  </button>
+</div>

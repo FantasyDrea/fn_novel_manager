@@ -1,0 +1,646 @@
+/* ==========================================================================
+   reader.css — 阅读器样式
+   全视口阅读体验，针对中文长文阅读优化
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   阅读器 CSS 变量
+   -------------------------------------------------------------------------- */
+:root {
+  /* 默认阅读主题变量（浅色，会被主题文件覆盖） */
+  --reader-bg: #faf9f5;
+  --reader-text: #333333;
+  --reader-heading: #1a1a1a;
+  --reader-toolbar-bg: rgba(250, 249, 245, 0.92);
+  --reader-border: rgba(0, 0, 0, 0.08);
+
+  /* 阅读器尺寸 */
+  --reader-font-size: 18px;
+  --reader-line-height: 1.9;
+  --reader-content-width: 800px;
+  --reader-paragraph-spacing: 1.2em;
+
+  /* 工具栏尺寸 */
+  --reader-toolbar-height: 48px;
+
+  /* 侧边面板宽度 */
+  --reader-panel-width: 320px;
+
+  /* 过渡 */
+  --reader-transition: 300ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* --------------------------------------------------------------------------
+   阅读器页面全局
+   -------------------------------------------------------------------------- */
+.reader-page {
+  background: var(--reader-bg);
+  color: var(--reader-text);
+  padding-top: 0 !important;
+  min-height: 100vh;
+  overflow-y: auto !important;
+  position: relative;
+  transition: background var(--reader-transition), color var(--reader-transition);
+}
+
+/* 强制覆盖 Trae 编辑器注入的 body overflow:hidden */
+html.reader-html,
+body.reader-body {
+  overflow: auto !important;
+}
+
+/* --------------------------------------------------------------------------
+   顶部工具栏
+   -------------------------------------------------------------------------- */
+.reader-toolbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 100;
+  height: var(--reader-toolbar-height);
+  background: var(--reader-toolbar-bg);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--reader-border);
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  gap: 12px;
+  transition: transform var(--reader-transition), background var(--reader-transition);
+}
+/* 自动隐藏 */
+.reader-toolbar.hidden {
+  transform: translateY(-100%);
+}
+
+.reader-toolbar-btn {
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--reader-text);
+  cursor: pointer;
+  font-size: 1.1rem;
+  transition: background 150ms ease;
+  flex-shrink: 0;
+}
+.reader-toolbar-btn:hover {
+  background: rgba(128, 128, 128, 0.12);
+}
+.reader-toolbar-btn svg {
+  width: 20px;
+  height: 20px;
+}
+
+.reader-toolbar-center {
+  flex: 1;
+  text-align: center;
+  font-size: 0.85rem;
+  color: var(--reader-text);
+  opacity: 0.8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.reader-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+/* --------------------------------------------------------------------------
+   内容区域
+   -------------------------------------------------------------------------- */
+.reader-content-area {
+  padding: calc(var(--reader-toolbar-height) + 32px) 24px 120px;
+  /* 底部工具栏高度 + 额外空间 */
+  min-height: 100vh;
+}
+
+.reader-content {
+  max-width: var(--reader-content-width);
+  margin: 0 auto;
+  font-size: var(--reader-font-size);
+  line-height: var(--reader-line-height);
+  color: var(--reader-text);
+  transition: font-size var(--reader-transition), line-height var(--reader-transition),
+    max-width var(--reader-transition);
+}
+
+/* 章节标题 */
+.reader-content .chapter-title {
+  font-size: 1.6em;
+  font-weight: 700;
+  color: var(--reader-heading);
+  text-align: center;
+  margin-bottom: 0.5em;
+  line-height: 1.4;
+}
+
+/* 章节元信息（字数等） */
+.chapter-meta {
+  text-align: center;
+  margin-bottom: 2em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.chapter-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.8rem;
+  color: var(--muted-foreground);
+  opacity: 0.7;
+}
+
+/* 段落 */
+.reader-content p {
+  text-indent: 2em;
+  margin-bottom: var(--reader-paragraph-spacing);
+  text-align: justify;
+  word-break: break-all;
+  overflow-wrap: break-word;
+}
+
+.reader-content p.no-indent {
+  text-indent: 0;
+}
+
+/* --------------------------------------------------------------------------
+   底部工具栏
+   -------------------------------------------------------------------------- */
+.reader-bottom-bar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 100;
+  height: var(--reader-toolbar-height);
+  background: var(--reader-toolbar-bg);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-top: 1px solid var(--reader-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 24px;
+  transition: transform var(--reader-transition), background var(--reader-transition);
+}
+.reader-bottom-bar.hidden {
+  transform: translateY(100%);
+}
+
+.reader-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border: 1px solid var(--reader-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--reader-text);
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-family: inherit;
+  transition: background 150ms ease;
+}
+.reader-nav-btn:hover {
+  background: rgba(128, 128, 128, 0.08);
+}
+.reader-nav-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.reader-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: var(--reader-text);
+  opacity: 0.7;
+}
+.reader-progress-bar {
+  width: 120px;
+  height: 4px;
+  background: var(--reader-border);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.reader-progress-fill {
+  height: 100%;
+  background: var(--reader-text);
+  opacity: 0.5;
+  border-radius: 2px;
+  transition: width 200ms ease;
+}
+
+/* --------------------------------------------------------------------------
+   设置面板（从右侧滑入）
+   -------------------------------------------------------------------------- */
+.reader-settings-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(0, 0, 0, 0.3);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--reader-transition), visibility var(--reader-transition);
+}
+.reader-settings-overlay.open {
+  opacity: 1;
+  visibility: visible;
+}
+
+.reader-settings-panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 201;
+  width: var(--reader-panel-width);
+  max-width: 90vw;
+  background: var(--reader-toolbar-bg);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-left: 1px solid var(--reader-border);
+  padding: 24px 20px;
+  overflow-y: auto;
+  transform: translateX(100%);
+  transition: transform var(--reader-transition);
+}
+.reader-settings-panel.open {
+  transform: translateX(0);
+}
+
+.reader-settings-panel h3 {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--reader-heading);
+  margin-bottom: 20px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--reader-border);
+}
+
+.reader-settings-group {
+  margin-bottom: 20px;
+}
+.reader-settings-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.85rem;
+  color: var(--reader-text);
+  margin-bottom: 8px;
+}
+.reader-settings-value {
+  font-size: 0.8rem;
+  opacity: 0.7;
+}
+
+/* 滑块 */
+.reader-slider {
+  width: 100%;
+  height: 4px;
+  -webkit-appearance: none;
+  appearance: none;
+  background: var(--reader-border);
+  border-radius: 2px;
+  outline: none;
+  cursor: pointer;
+}
+.reader-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--reader-text);
+  cursor: pointer;
+  border: 2px solid var(--reader-toolbar-bg);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+}
+
+/* 字体选择器 */
+.reader-select {
+  width: 100%;
+  padding: 8px 12px;
+  font-size: 0.85rem;
+  font-family: inherit;
+  color: var(--reader-text);
+  background: transparent;
+  border: 1px solid var(--reader-border);
+  border-radius: 6px;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg width='8' height='5' viewBox='0 0 8 5' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1L4 4L7 1' stroke='%23666' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+}
+.reader-select:focus {
+  outline: 2px solid rgba(74, 144, 217, 0.4);
+  outline-offset: 2px;
+}
+
+/* 主题色块选择 */
+.reader-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+.reader-theme-btn {
+  aspect-ratio: 1;
+  border-radius: 8px;
+  border: 2px solid var(--reader-border);
+  cursor: pointer;
+  transition: all 150ms ease;
+  position: relative;
+}
+.reader-theme-btn:hover {
+  border-color: var(--reader-text);
+  opacity: 0.8;
+}
+.reader-theme-btn.active {
+  border-color: #4A90D9;
+  box-shadow: 0 0 0 2px rgba(74, 144, 217, 0.3);
+}
+.reader-theme-btn.active::after {
+  content: '\2713';
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 1.2rem;
+  font-weight: 700;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+.reader-theme-light {
+  background: #faf9f5;
+}
+.reader-theme-dark {
+  background: #1a1a1e;
+}
+.reader-theme-sepia {
+  background: #f4ecd8;
+}
+.reader-theme-eyecare {
+  background: #cce8cf;
+}
+
+/* "A" 字号预览按钮 */
+.reader-size-presets {
+  display: flex;
+  gap: 8px;
+}
+.reader-size-btn {
+  flex: 1;
+  padding: 8px 4px;
+  border: 1px solid var(--reader-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--reader-text);
+  cursor: pointer;
+  text-align: center;
+  font-family: inherit;
+  transition: background 150ms ease;
+}
+.reader-size-btn:hover {
+  background: rgba(128, 128, 128, 0.08);
+}
+.reader-size-btn.active {
+  background: rgba(74, 144, 217, 0.15);
+  border-color: rgba(74, 144, 217, 0.4);
+  color: #4A90D9;
+}
+.reader-size-btn-small { font-size: 0.75rem; }
+.reader-size-btn-medium { font-size: 0.85rem; }
+.reader-size-btn-large { font-size: 1.1rem; }
+
+/* --------------------------------------------------------------------------
+   章节目录抽屉（从右侧滑入）
+   -------------------------------------------------------------------------- */
+.reader-toc-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(0, 0, 0, 0.3);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--reader-transition), visibility var(--reader-transition);
+}
+.reader-toc-overlay.open {
+  opacity: 1;
+  visibility: visible;
+}
+
+.reader-toc-panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 201;
+  width: var(--reader-panel-width);
+  max-width: 90vw;
+  background: var(--reader-toolbar-bg);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-left: 1px solid var(--reader-border);
+  display: flex;
+  flex-direction: column;
+  transform: translateX(100%);
+  transition: transform var(--reader-transition);
+}
+.reader-toc-panel.open {
+  transform: translateX(0);
+}
+
+.reader-toc-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--reader-border);
+  flex-shrink: 0;
+}
+.reader-toc-title {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--reader-heading);
+}
+.reader-toc-close {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--reader-text);
+  cursor: pointer;
+  font-size: 1.2rem;
+}
+.reader-toc-close:hover {
+  background: rgba(128, 128, 128, 0.12);
+}
+
+.reader-toc-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 0;
+}
+.reader-toc-item {
+  display: block;
+  padding: 10px 20px;
+  font-size: 0.88rem;
+  color: var(--reader-text);
+  cursor: pointer;
+  transition: background 150ms ease;
+  border-left: 3px solid transparent;
+  text-decoration: none;
+}
+.reader-toc-item:hover {
+  background: rgba(128, 128, 128, 0.06);
+}
+.reader-toc-item.current {
+  background: rgba(74, 144, 217, 0.1);
+  border-left-color: #4A90D9;
+  font-weight: 600;
+  color: #4A90D9;
+}
+
+/* --------------------------------------------------------------------------
+   加载动画
+   -------------------------------------------------------------------------- */
+.reader-loading {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: var(--reader-bg);
+  transition: opacity 300ms ease;
+}
+.reader-loading.hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+.reader-loading .spinner {
+  width: 40px;
+  height: 40px;
+  border-width: 3px;
+  border-color: var(--reader-border);
+  border-top-color: #4A90D9;
+  margin-bottom: 16px;
+}
+.reader-loading-text {
+  font-size: 0.9rem;
+  color: var(--reader-text);
+  opacity: 0.6;
+}
+
+/* --------------------------------------------------------------------------
+   EPUB 内嵌图片
+   -------------------------------------------------------------------------- */
+.reader-content img {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: 1.5em auto;
+  border-radius: 4px;
+}
+
+/* --------------------------------------------------------------------------
+   标题样式（EPUB 渲染）
+   -------------------------------------------------------------------------- */
+.reader-content h1,
+.reader-content h2,
+.reader-content h3,
+.reader-content h4 {
+  color: var(--reader-heading);
+  line-height: 1.4;
+  margin: 1.5em 0 0.8em;
+}
+.reader-content h1 { font-size: 1.5em; text-align: center; }
+.reader-content h2 { font-size: 1.3em; }
+.reader-content h3 { font-size: 1.15em; }
+.reader-content h4 { font-size: 1em; }
+
+/* --------------------------------------------------------------------------
+   块引用
+   -------------------------------------------------------------------------- */
+.reader-content blockquote {
+  margin: 1em 0;
+  padding: 0.5em 1em;
+  border-left: 3px solid var(--reader-border);
+  opacity: 0.85;
+  font-style: italic;
+}
+
+/* --------------------------------------------------------------------------
+   互动区域（点击中间切换工具栏显示/隐藏）
+   -------------------------------------------------------------------------- */
+.reader-tap-zone-top {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--reader-toolbar-height);
+  z-index: 50;
+}
+.reader-tap-zone-bottom {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: var(--reader-toolbar-height);
+  z-index: 50;
+}
+
+/* --------------------------------------------------------------------------
+   响应式
+   -------------------------------------------------------------------------- */
+@media (max-width: 640px) {
+  :root {
+    --reader-font-size: 16px;
+    --reader-content-width: 100%;
+  }
+
+  .reader-content-area {
+    padding: calc(var(--reader-toolbar-height) + 16px) 16px 100px;
+  }
+  .reader-content {
+    font-size: 16px;
+    line-height: 1.75;
+  }
+  .reader-content .chapter-title {
+    font-size: 1.3em;
+  }
+  .reader-content p {
+    text-indent: 1.5em;
+    margin-bottom: 0.8em;
+  }
+  .reader-bottom-bar {
+    padding: 0 12px;
+  }
+  .reader-progress-bar {
+    width: 80px;
+  }
+  .reader-toolbar-center {
+    font-size: 0.78rem;
+  }
+}

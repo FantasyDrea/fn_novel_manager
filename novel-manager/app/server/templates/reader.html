@@ -1,0 +1,224 @@
+{# ==========================================================================
+   reader.html — 在线阅读器页面
+   豆包风格：全视口阅读体验，最小改动，保留所有阅读交互
+   ========================================================================== #}
+{% extends "base.html" %}
+
+{% block title %}{{ book.title }} — {{ current_chapter.title if current_chapter else '阅读' }}{% endblock %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/reader.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/themes/light.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/themes/dark.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/themes/sepia.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/themes/eyecare.css') }}">
+<style>
+  /* 确保阅读器页面在嵌入式浏览器中可滚动 */
+  html, body { overflow: auto !important; height: auto !important; }
+</style>
+{% endblock %}
+
+{# 覆写 body_content：阅读器独占全视口，不使用 app-layout #}
+{% block body_content %}
+<div class="reader-page theme-light"
+     id="reader-page"
+     data-book-id="{{ book.id }}"
+     data-chapter-index="{{ chapter_index }}"
+     data-total-chapters="{{ total_chapters }}"
+     data-book-title="{{ book.title }}"
+     data-read-url-template="{{ url_for('reader.read_book', book_id=book.id) }}"
+     data-back-url="{{ url_for('main.book_detail', book_id=book.id) }}">
+
+  {# ---- 加载遮罩 ---- #}
+  <div class="reader-loading" id="reader-loading">
+    <div class="spinner"></div>
+    <p class="reader-loading-text">加载中...</p>
+  </div>
+
+  {# ---- 顶部工具栏 ---- #}
+  <div class="reader-toolbar" id="reader-toolbar" role="toolbar" aria-label="阅读器工具栏">
+    <button class="reader-toolbar-btn" onclick="goBack()" aria-label="返回详情页" title="返回">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="19" y1="12" x2="5" y2="12"></line>
+        <polyline points="12 19 5 12 12 5"></polyline>
+      </svg>
+    </button>
+
+    <div class="reader-toolbar-center" id="reader-toolbar-title">
+      {{ book.title }} &middot; 第{{ chapter_index }}章 {{ current_chapter.title if current_chapter else '' }}
+    </div>
+
+    <div class="reader-toolbar-right">
+      <button class="reader-toolbar-btn" onclick="openSettings()" aria-label="阅读设置" title="字体">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 20h9"></path>
+          <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+        </svg>
+      </button>
+      <button class="reader-toolbar-btn" onclick="openToc()" aria-label="章节目录" title="目录">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="8" y1="6" x2="21" y2="6"></line>
+          <line x1="8" y1="12" x2="21" y2="12"></line>
+          <line x1="8" y1="18" x2="21" y2="18"></line>
+          <line x1="3" y1="6" x2="3.01" y2="6"></line>
+          <line x1="3" y1="12" x2="3.01" y2="12"></line>
+          <line x1="3" y1="18" x2="3.01" y2="18"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  {# ---- 点击区域（用于显示/隐藏工具栏） ---- #}
+  <div class="reader-tap-zone-top" id="reader-tap-zone-top" aria-hidden="true"></div>
+
+  {# ---- 内容区域 ---- #}
+  <div class="reader-content-area" id="reader-content-area">
+    <article class="reader-content" id="reader-content" lang="zh-CN">
+      <h1 class="chapter-title">{{ current_chapter.title if current_chapter else '' }}</h1>
+      <div class="chapter-meta">
+        {% if current_chapter and current_chapter.word_count %}
+        <span class="chapter-meta-item">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+          {{ current_chapter.word_count }} 字
+        </span>
+        {% endif %}
+        <span class="chapter-meta-item">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+          {% if book.publisher and book.pubdate %}
+            {{ book.pubdate|format_pubdate }}
+          {% elif book.last_modified %}
+            {{ book.last_modified|format_pubdate }}
+          {% else %}
+            暂未获取
+          {% endif %}
+        </span>
+      </div>
+      {{ current_chapter.content|safe_content if current_chapter and current_chapter.content else '' }}
+    </article>
+  </div>
+
+  {# ---- 底部工具栏 ---- #}
+  <div class="reader-bottom-bar" id="reader-bottom-bar" role="toolbar" aria-label="阅读导航">
+    <button class="reader-nav-btn" id="btn-prev" onclick="navigateChapter(-1)"
+            {% if chapter_index <= 1 %}disabled{% endif %}>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="19" y1="12" x2="5" y2="12"></line>
+        <polyline points="12 19 5 12 12 5"></polyline>
+      </svg>
+      上一章
+    </button>
+
+    <div class="reader-progress">
+      <span id="reader-progress-text">{{ chapter_index }} / {{ total_chapters if total_chapters else 1 }}</span>
+      <div class="reader-progress-bar" aria-hidden="true">
+        <div class="reader-progress-fill" id="reader-progress-fill"
+             style="width: {{ ((chapter_index / total_chapters * 100) if total_chapters and total_chapters > 0 else 0)|round(1) }}%;"></div>
+      </div>
+      <span id="reader-progress-percent">{{ ((chapter_index / total_chapters * 100) if total_chapters and total_chapters > 0 else 0)|round(0) }}%</span>
+    </div>
+
+    <button class="reader-nav-btn" id="btn-next" onclick="navigateChapter(1)"
+            {% if chapter_index >= total_chapters %}disabled{% endif %}>
+      下一章
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="5" y1="12" x2="19" y2="12"></line>
+        <polyline points="12 5 19 12 12 19"></polyline>
+      </svg>
+    </button>
+  </div>
+
+  {# 底部点击区域 #}
+  <div class="reader-tap-zone-bottom" id="reader-tap-zone-bottom" aria-hidden="true"></div>
+
+  {# ---- 设置面板 ---- #}
+  <div class="reader-settings-overlay" id="settings-overlay" aria-hidden="true"></div>
+  <div class="reader-settings-panel" id="settings-panel" role="dialog" aria-label="阅读设置" aria-modal="true">
+    <h3>阅读设置</h3>
+
+    {# 字号 #}
+    <div class="reader-settings-group">
+      <div class="reader-settings-label">
+        <span>字号</span>
+        <span class="reader-settings-value" id="font-size-value">18px</span>
+      </div>
+      <div class="reader-size-presets">
+        <button class="reader-size-btn reader-size-btn-small" onclick="setFontSize(14)" aria-label="小字号 14px">A</button>
+        <button class="reader-size-btn reader-size-btn-medium active" onclick="setFontSize(18)" aria-label="中字号 18px" id="font-size-medium">A</button>
+        <button class="reader-size-btn reader-size-btn-large" onclick="setFontSize(22)" aria-label="大字号 22px">A</button>
+      </div>
+    </div>
+
+    {# 字体 #}
+    <div class="reader-settings-group">
+      <label for="font-family-select" class="reader-settings-label">字体</label>
+      <select id="font-family-select" class="reader-select" onchange="setFontFamily(this.value)" aria-label="选择字体">
+        <option value="">系统默认</option>
+        <option value='"PingFang SC", "Microsoft YaHei", sans-serif'>苹方 / 微软雅黑</option>
+        <option value='"Source Han Serif CN", "Noto Serif CJK SC", "SimSun", serif'>思源宋体</option>
+        <option value='"KaiTi", "STKaiti", serif'>楷体</option>
+        <option value='"Georgia", "Times New Roman", serif'>衬线 (Serif)</option>
+      </select>
+    </div>
+
+    {# 行高 #}
+    <div class="reader-settings-group">
+      <div class="reader-settings-label">
+        <span>行高</span>
+        <span class="reader-settings-value" id="line-height-value">1.9</span>
+      </div>
+      <input type="range" class="reader-slider" min="1.4" max="2.8" step="0.1" value="1.9"
+             id="line-height-slider" oninput="setLineHeight(this.value)" aria-label="行高调节">
+    </div>
+
+    {# 内容宽度 #}
+    <div class="reader-settings-group">
+      <div class="reader-settings-label">
+        <span>内容宽度</span>
+        <span class="reader-settings-value" id="content-width-value">800px</span>
+      </div>
+      <input type="range" class="reader-slider" min="500" max="1200" step="50" value="800"
+             id="content-width-slider" oninput="setContentWidth(this.value)" aria-label="内容宽度调节">
+    </div>
+
+    {# 主题 #}
+    <div class="reader-settings-group">
+      <span class="reader-settings-label">主题</span>
+      <div class="reader-theme-grid">
+        <button class="reader-theme-btn reader-theme-light active" onclick="setTheme('light')"
+                aria-label="浅色主题" title="浅色" id="theme-btn-light"></button>
+        <button class="reader-theme-btn reader-theme-dark" onclick="setTheme('dark')"
+                aria-label="深色主题" title="深色" id="theme-btn-dark"></button>
+        <button class="reader-theme-btn reader-theme-sepia" onclick="setTheme('sepia')"
+                aria-label="护眼纸质主题" title="护眼" id="theme-btn-sepia"></button>
+        <button class="reader-theme-btn reader-theme-eyecare" onclick="setTheme('eyecare')"
+                aria-label="绿色护眼主题" title="绿色护眼" id="theme-btn-eyecare"></button>
+      </div>
+    </div>
+  </div>
+
+  {# ---- 章节目录抽屉 ---- #}
+  <div class="reader-toc-overlay" id="toc-overlay" aria-hidden="true"></div>
+  <div class="reader-toc-panel" id="toc-panel" role="dialog" aria-label="章节目录" aria-modal="true">
+    <div class="reader-toc-header">
+      <span class="reader-toc-title">章节目录</span>
+      <button class="reader-toc-close" onclick="closeToc()" aria-label="关闭目录">&times;</button>
+    </div>
+    <div class="reader-toc-list" id="toc-list" role="list">
+      {% if chapter_list %}
+        {% for ch in chapter_list %}
+          <a href="{{ url_for('reader.read_book', book_id=book.id, chapter=ch.index_num) }}"
+             class="reader-toc-item {% if ch.index_num == chapter_index %}current{% endif %}"
+             role="listitem"
+             data-chapter-index="{{ ch.index_num }}">
+            第{{ ch.index_num }}章 {{ ch.title }}
+          </a>
+        {% endfor %}
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/pages/reader.js') }}"></script>
+{% endblock %}

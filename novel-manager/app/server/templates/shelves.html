@@ -1,0 +1,309 @@
+{# ==========================================================================
+   shelves.html — 书籍状态管理页面
+   豆包风格：侧边栏状态列表 + 主内容区域管理操作
+   ========================================================================== #}
+{% extends "base.html" %}
+
+{% block title %}书籍状态管理 - 书籍小说管理器{% endblock %}
+
+{# ---- 侧边栏：状态列表 ---- #}
+{% block sidebar %}
+  <div class="sidebar-section">
+    <a href="{{ url_for('main.index') }}" class="btn btn-secondary btn-pill" style="display: flex; width: 100%; justify-content: center;">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="19" y1="12" x2="5" y2="12"></line>
+        <polyline points="12 19 5 12 12 5"></polyline>
+      </svg>
+      返回书库
+    </a>
+  </div>
+
+  <div class="sidebar-section">
+    <div class="sidebar-section-title">全部状态</div>
+    <div class="sidebar-tags" style="flex-direction: column; gap: 2px;">
+      <a href="{{ url_for('shelves.shelf_page') }}" class="sidebar-tag {% if not current_shelf %}active{% endif %}" style="text-align: left; width: 100%;">
+        所有状态
+      </a>
+      {% for s in all_shelves or [] %}
+      <a href="{{ url_for('shelves.shelf_page', shelf_id=s.id) }}" class="sidebar-tag {% if current_shelf and current_shelf.id == s.id %}active{% endif %}" style="text-align: left; width: 100%;">
+        {{ s.name }}
+        {% if s.book_count is not none %}<span class="tag-count">{{ s.book_count }}</span>{% endif %}
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="sidebar-section">
+    <a href="{{ url_for('tags.tag_management_page') }}" class="sidebar-manage-link">管理标签 →</a>
+  </div>
+{% endblock %}
+
+{# ---- 主内容 ---- #}
+{% block content %}
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">书籍状态管理</h1>
+      <p class="page-subtitle">
+        共 <strong>{{ all_shelves|length if all_shelves else 0 }}</strong> 个状态分类
+        {% if current_shelf %}
+          &mdash; 当前浏览：{{ current_shelf.name }}
+        {% endif %}
+      </p>
+    </div>
+  </div>
+
+  {# ── 操作提示区域（flash消息） ── #}
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <div class="alerts-container" style="margin-bottom: var(--space-md);">
+        {% for category, message in messages %}
+          <div class="alert alert-{{ category or 'info' }}" role="alert">
+            {{ message }}
+            <button type="button" class="alert-close" onclick="this.parentElement.remove()" aria-label="关闭">&times;</button>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+
+  {# ── 新建状态 ── #}
+  <div class="toolbar" style="margin-bottom: var(--space-lg);">
+    <form id="create-shelf-form" class="form-inline" style="display: flex; gap: var(--space-sm); align-items: center;" onsubmit="return createShelf(event)">
+      <label for="new-shelf-name" class="sr-only">新状态名称</label>
+      <input type="text" id="new-shelf-name" name="name" placeholder="输入新状态名称..."
+             required maxlength="100" class="form-input" style="flex: 1; max-width: 320px;">
+      <button type="submit" class="btn btn-primary btn-pill">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="12" y1="5" x2="12" y2="19"></line>
+          <line x1="5" y1="12" x2="19" y2="12"></line>
+        </svg>
+        新建状态
+      </button>
+    </form>
+    <div id="create-error" class="form-error" style="display: none; margin-top: var(--space-xs);"></div>
+  </div>
+
+  {# ── 状态列表 ---- #}
+  <div class="book-list-table-wrap">
+    <table class="book-list-table">
+      <thead>
+        <tr>
+          <th style="width: 45%;">状态名称</th>
+          <th style="width: 20%;">书籍数量</th>
+          <th style="width: 35%;">操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% if all_shelves %}
+          {% for shelf in all_shelves %}
+          <tr data-shelf-id="{{ shelf.id }}">
+            {# 书架名称 — 支持行内编辑 #}
+            <td class="col-title">
+              <span class="shelf-name-display" data-shelf-id="{{ shelf.id }}">
+                <a href="{{ url_for('shelves.shelf_page', shelf_id=shelf.id) }}">{{ shelf.name }}</a>
+              </span>
+              <span class="shelf-name-edit" data-shelf-id="{{ shelf.id }}" style="display: none;">
+                <input type="text" class="form-input shelf-rename-input" value="{{ shelf.name }}"
+                       maxlength="100" style="max-width: 200px;"
+                       data-original="{{ shelf.name }}" data-shelf-id="{{ shelf.id }}">
+                <button class="btn btn-sm btn-primary" onclick="confirmRename(event, {{ shelf.id }})" title="确认重命名">&#10003;</button>
+                <button class="btn btn-sm btn-secondary" onclick="cancelRename(event, {{ shelf.id }})" title="取消">&#10007;</button>
+              </span>
+            </td>
+            {# 书籍数量 #}
+            <td class="col-author">{{ shelf.book_count if shelf.book_count is not none else 0 }}</td>
+            {# 操作按钮 #}
+            <td class="col-formats">
+              <div style="display: flex; gap: 6px; align-items: center;">
+                <button class="btn btn-sm btn-secondary" onclick="startRename(event, {{ shelf.id }})" title="重命名状态">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+                    <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+                  </svg>
+                  重命名
+                </button>
+                <button class="btn btn-sm btn-danger" onclick="deleteShelf(event, {{ shelf.id }}, '{{ shelf.name|replace("'", "\\'") }}')" title="删除状态">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="3 6 5 6 21 6"></polyline>
+                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                  </svg>
+                  删除
+                </button>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        {% else %}
+          <tr>
+            <td colspan="3">
+              <div class="empty-state" style="padding: var(--space-2xl) var(--space-md);">
+                <div class="empty-state-icon" aria-hidden="true">
+                  <svg width="72" height="72" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+                    <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+                    <polyline points="12 12 9 15 12 18"></polyline>
+                    <polyline points="12 12 15 15 12 18"></polyline>
+                  </svg>
+                </div>
+                <h2 class="empty-state-title">还没有状态分类</h2>
+                <p class="empty-state-text">创建一个状态分类来管理您的书籍吧！</p>
+              </div>
+            </td>
+          </tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+
+  {# ── 当前状态的书籍列表（仅当选中特定状态时显示） ---- #}
+  {% if current_shelf and shelf_books %}
+  <div class="page-header" style="margin-top: var(--space-2xl);">
+    <div>
+      <h2 class="page-title" style="font-size: 1.1rem;">{{ current_shelf.name }} 中的书籍</h2>
+      <p class="page-subtitle">共 <strong>{{ shelf_books|length }}</strong> 本</p>
+    </div>
+  </div>
+  <div class="book-grid" role="list" aria-label="{{ current_shelf.name }} 书籍列表" style="margin-top: var(--space-md);">
+    {% for book in shelf_books %}
+    <div class="book-card" role="listitem" style="padding: var(--space-md); border: 1px solid var(--border); border-radius: var(--radius-md); display: flex; gap: var(--space-md); align-items: flex-start;">
+      {% if book.has_cover %}
+      <div class="book-card-cover" style="width: 48px; height: 68px; flex-shrink: 0; overflow: hidden; border-radius: var(--radius-sm); background: var(--border-light);">
+        <img src="{{ url_for('main.book_cover', book_id=book.id) }}" alt="{{ book.title }} 封面"
+             loading="lazy" style="width: 100%; height: 100%; object-fit: cover;"
+             onerror="this.style.display='none';this.parentElement.classList.add('no-cover')">
+      </div>
+      {% else %}
+      <div class="book-card-cover no-cover" style="width: 48px; height: 68px; flex-shrink: 0; border-radius: var(--radius-sm); background: var(--border-light); display: flex; align-items: center; justify-content: center;">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--muted-foreground)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+          <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+        </svg>
+      </div>
+      {% endif %}
+      <div style="flex: 1; min-width: 0;">
+        <a href="{{ url_for('main.book_detail', book_id=book.id) }}" class="book-card-title" style="font-weight: 600; color: var(--foreground); text-decoration: none; display: block; margin-bottom: 4px;">{{ book.title }}</a>
+        <div style="font-size: 0.82rem; color: var(--muted-foreground);">{{ book.author_sort or '未知作者' }}</div>
+        {% if book.rating %}
+        <div style="font-size: 0.78rem; color: #e6a817; margin-top: 2px;">
+          {% for i in range(5) %}{% if i < book.rating|int %}&#9733;{% else %}<span style="color: var(--muted-foreground);">&#9733;</span>{% endif %}{% endfor %}
+        </div>
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% elif current_shelf %}
+  <div class="empty-state" style="margin-top: var(--space-2xl); padding: var(--space-lg);">
+    <p class="empty-state-text">这个状态分类还没有书籍，去书库添加一些书吧！</p>
+    <a href="{{ url_for('main.index') }}" class="btn btn-primary btn-pill">前往书库</a>
+  </div>
+  {% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  // ── CSRF Token 辅助函数 ──
+  function getCsrfToken() {
+    const meta = document.querySelector('meta[name="csrf-token"]');
+    return meta ? meta.content : '';
+  }
+
+  // Ajax 请求通用封装
+  async function apiRequest(url, method, data) {
+    const headers = { 'Content-Type': 'application/json' };
+    const csrf = getCsrfToken();
+    if (csrf) { headers['X-CSRFToken'] = csrf; }
+    const resp = await fetch(url, {
+      method: method,
+      headers: headers,
+      body: data ? JSON.stringify(data) : undefined,
+    });
+    const result = await resp.json();
+    if (!resp.ok) {
+      throw new Error(result.error || result.message || '操作失败');
+    }
+    return result;
+  }
+
+  // ── 创建状态 ──
+  async function createShelf(event) {
+    event.preventDefault();
+    const input = document.getElementById('new-shelf-name');
+    const errorEl = document.getElementById('create-error');
+    const name = input.value.trim();
+    if (!name) { return false; }
+
+    try {
+      const result = await apiRequest('{{ url_for("shelves.api_create_shelf") }}', 'POST', { name: name });
+      // 成功后刷新页面以显示新状态
+      window.location.reload();
+    } catch (e) {
+      errorEl.textContent = e.message;
+      errorEl.style.display = 'block';
+    }
+    return false;
+  }
+
+  // ── 行内编辑 ──
+  function startRename(event, shelfId) {
+    event.preventDefault();
+    // 隐藏当前所有编辑状态
+    document.querySelectorAll('.shelf-name-edit').forEach(el => el.style.display = 'none');
+    document.querySelectorAll('.shelf-name-display').forEach(el => el.style.display = '');
+    // 显示当前行的编辑状态
+    const display = document.querySelector('.shelf-name-display[data-shelf-id="' + shelfId + '"]');
+    const edit = document.querySelector('.shelf-name-edit[data-shelf-id="' + shelfId + '"]');
+    if (display) { display.style.display = 'none'; }
+    if (edit) {
+      edit.style.display = '';
+      const input = edit.querySelector('.shelf-rename-input');
+      if (input) {
+        input.focus();
+        input.select();
+      }
+    }
+  }
+
+  function cancelRename(event, shelfId) {
+    event.preventDefault();
+    const display = document.querySelector('.shelf-name-display[data-shelf-id="' + shelfId + '"]');
+    const edit = document.querySelector('.shelf-name-edit[data-shelf-id="' + shelfId + '"]');
+    if (display) { display.style.display = ''; }
+    if (edit) { edit.style.display = 'none'; }
+  }
+
+  async function confirmRename(event, shelfId) {
+    event.preventDefault();
+    const input = document.querySelector('.shelf-rename-input[data-shelf-id="' + shelfId + '"]');
+    if (!input) { return; }
+    const newName = input.value.trim();
+    const originalName = input.dataset.original;
+    if (!newName || newName === originalName) {
+      cancelRename(event, shelfId);
+      return;
+    }
+
+    try {
+      await apiRequest('{{ url_for("shelves.api_update_shelf", shelf_id=0) }}'.replace('/0','/'+shelfId), 'PUT', {
+        name: newName,
+      });
+      window.location.reload();
+    } catch (e) {
+      alert('重命名失败：' + e.message);
+      cancelRename(event, shelfId);
+    }
+  }
+
+  // ── 删除状态 ──
+  function deleteShelf(event, shelfId, shelfName) {
+    event.preventDefault();
+    if (!confirm('确定要删除状态「' + shelfName + '」吗？\n状态分类中的书籍不会被删除。')) {
+      return;
+    }
+
+    apiRequest('{{ url_for("shelves.api_delete_shelf", shelf_id=0) }}'.replace('/0','/'+shelfId), 'DELETE')
+      .then(() => { window.location.reload(); })
+      .catch(e => { alert('删除失败：' + e.message); });
+  }
+</script>
+{% endblock %}

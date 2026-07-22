@@ -1,0 +1,204 @@
+{# ==========================================================================
+   upload.html — 上传书籍页面
+   豆包风格：全宽居中、pill 按钮、优雅表单
+   ========================================================================== #}
+{% extends "base.html" %}
+
+{% block title %}上传书籍 - 书籍小说管理器{% endblock %}
+
+{# 覆写 body_content：全宽布局，无侧边栏 #}
+{% block body_content %}
+<div class="app-layout app-layout--no-sidebar">
+  <main class="app-content app-content--full" role="main">
+<div class="upload-page-container">
+  <div class="upload-page-header">
+    <div>
+      <h1>上传书籍</h1>
+      <p>支持 TXT 和 EPUB 格式的电子书，上传后将自动解析元数据并创建书籍记录</p>
+    </div>
+    <a href="{{ url_for('main.index') }}" class="btn btn-ghost back-home-btn">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="19" y1="12" x2="5" y2="12"></line>
+        <polyline points="12 19 5 12 12 5"></polyline>
+      </svg>
+      返回书库
+    </a>
+  </div>
+
+  {# 提示消息 #}
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      {% for category, message in messages %}
+        <div class="alert alert-{{ category }}" role="alert">{{ message }}</div>
+      {% endfor %}
+    {% endif %}
+  {% endwith %}
+
+  {# 错误消息显示区域 #}
+  <div id="upload-error" class="alert alert-error hidden" role="alert"></div>
+
+  {# 成功消息 #}
+  <div id="upload-success" class="alert alert-success hidden" role="alert"></div>
+
+  {# 拖放上传区域 #}
+  <form id="upload-form" action="{{ url_for('books.upload_book') }}" method="POST" enctype="multipart/form-data"
+        data-book-detail-url="{{ url_for('main.book_detail', book_id=0) }}"
+        data-check-duplicate-url="{{ url_for('books.check_duplicate') }}">
+    <div class="upload-zone" id="upload-zone"
+         role="button" tabindex="0"
+         aria-label="点击或拖放文件到此处上传"
+         onkeydown="if(event.key==='Enter'||event.key===' '){document.getElementById('file-input').click(); event.preventDefault();}">
+      <div class="upload-zone-content">
+        <div class="upload-zone-icon" aria-hidden="true">
+          <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="17 8 12 3 7 8"></polyline>
+            <line x1="12" y1="3" x2="12" y2="15"></line>
+          </svg>
+        </div>
+        <p class="upload-zone-text">点击选择文件，或将文件拖放到此处</p>
+        <p class="upload-zone-hint">支持 .txt 和 .epub 格式</p>
+      </div>
+
+      <input type="file" id="file-input" name="file" accept=".txt,.epub"
+             style="position: absolute; opacity: 0; width: 1px; height: 1px; overflow: hidden;"
+             aria-hidden="true">
+    </div>
+
+    {# 上传进度条 #}
+    <div class="progress-bar-wrapper" id="progress-wrapper" role="progressbar"
+         aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" aria-label="上传进度">
+      <div style="display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 0.85rem; color: var(--text-secondary);">
+        <span id="progress-filename"></span>
+        <span id="progress-percent">0%</span>
+      </div>
+      <div class="progress-bar-track">
+        <div class="progress-bar-fill" id="progress-fill"></div>
+      </div>
+    </div>
+
+    {# 提交按钮 #}
+    <div style="margin-top: var(--space-lg); text-align: center;">
+      <button type="submit" class="btn btn-primary btn-pill btn-lg" id="upload-btn">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="12" y1="5" x2="12" y2="19"></line>
+          <line x1="5" y1="12" x2="19" y2="12"></line>
+        </svg>
+        开始上传
+      </button>
+    </div>
+  </form>
+
+  {# 高级选项：自定义章节匹配 #}
+  <details class="upload-advanced" style="margin-top: var(--space-lg);">
+    <summary class="upload-advanced-summary">高级选项：自定义章节匹配</summary>
+    <div class="upload-advanced-body">
+      <div class="form-group">
+        <label for="chapter-regex" class="form-label">章节标题正则表达式</label>
+        <input type="text" id="chapter-regex" name="chapter_regex" class="form-input"
+               placeholder="例如：^第[一二三四五六七八九十百千\d]+章\s+.*">
+        <span class="form-hint">留空则使用默认规则自动识别</span>
+      </div>
+      <div class="form-group">
+        <label class="form-label">常用示例（点击填入）</label>
+        <div class="regex-examples">
+          <button type="button" class="regex-example-btn" data-regex="^第[一二三四五六七八九十百千\d]+章\s+.*">第X章 标题</button>
+          <button type="button" class="regex-example-btn" data-regex="^第[一二三四五六七八九十百千\d]+回\s+.*">第X回 标题（章回体）</button>
+          <button type="button" class="regex-example-btn" data-regex="^\d+[\.\、\s]+.*">1. 标题 / 1、标题</button>
+          <button type="button" class="regex-example-btn" data-regex="^第[一二三四五六七八九十百千\d]+卷\s+.*">第X卷 标题</button>
+          <button type="button" class="regex-example-btn" data-regex="^[\(（【\[]?\s*(?:序章|楔子|引子|尾声|后记|番外|附录|前言|引言|终章)\s*[\)）】\]]?\s*.*">序章/楔子/尾声 等</button>
+          <button type="button" class="regex-example-btn" data-regex="^#{1,3}\s+.*"># 标题（Markdown）</button>
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="chapter-regex-group" class="form-label">标题提取方式</label>
+        <select id="chapter-regex-group" name="chapter_regex_group" class="form-input" style="width:auto;">
+          <option value="0">完整匹配行（推荐）</option>
+          <option value="1">第1个括号组</option>
+        </select>
+        <span class="form-hint">"完整匹配行"保留整个匹配行作为标题；"第1个括号组"只取捕获的内容</span>
+      </div>
+    </div>
+  </details>
+
+  {# 支持的格式说明 #}
+  <div style="margin-top: var(--space-2xl); padding: var(--space-lg); background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-md);">
+    <h3 style="font-size: 1rem; font-weight: 600; margin-bottom: var(--space-md);">支持的文件格式</h3>
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-md);">
+      <div>
+        <span class="badge badge-epub" style="margin-right: var(--space-xs);">EPUB</span>
+        <span style="font-size: 0.9rem;">标准电子书格式，支持排版、插图、目录等丰富功能</span>
+      </div>
+      <div>
+        <span class="badge badge-txt" style="margin-right: var(--space-xs);">TXT</span>
+        <span style="font-size: 0.9rem;">纯文本格式，自动按章节拆分，适合小说网文</span>
+      </div>
+    </div>
+  </div>
+</div>
+  </main>
+</div>
+
+{# 同名书籍对比弹窗 #}
+<div class="modal-overlay" id="duplicate-modal" role="dialog" aria-labelledby="duplicate-modal-title" aria-modal="true">
+  <div class="modal duplicate-compare-modal">
+    <div class="modal-header">
+      <h2 class="modal-title" id="duplicate-modal-title">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align: -3px; margin-right: 6px;">
+          <circle cx="12" cy="12" r="10"></circle>
+          <line x1="12" y1="8" x2="12" y2="12"></line>
+          <line x1="12" y1="16" x2="12.01" y2="16"></line>
+        </svg>
+        检测到同名书籍
+      </h2>
+      <button class="modal-close" onclick="closeDuplicateModal()" aria-label="关闭">&times;</button>
+    </div>
+    <div class="modal-body">
+      <p style="margin-bottom: var(--space-md); color: var(--muted-foreground);">
+        书库中已存在同名书籍，请核对以下信息，确认是否为同一本书。
+      </p>
+      <div class="duplicate-compare-grid">
+        <div class="duplicate-col duplicate-col--new">
+          <div class="duplicate-col-header">
+            <span class="badge badge-txt" style="background: var(--accent); color: var(--primary);">待上传</span>
+            <strong class="duplicate-col-title" id="dup-new-title">—</strong>
+          </div>
+          <dl class="duplicate-dl">
+            <dt>文件名</dt><dd id="dup-new-filename">—</dd>
+            <dt>大小</dt><dd id="dup-new-size">—</dd>
+            <dt>格式</dt><dd id="dup-new-format">—</dd>
+          </dl>
+        </div>
+        <div class="duplicate-col duplicate-col--existing">
+          <div class="duplicate-col-header">
+            <span class="badge badge-epub" style="background: color-mix(in srgb, var(--primary) 8%, transparent); color: var(--primary);">书库已有</span>
+            <strong class="duplicate-col-title" id="dup-existing-title">—</strong>
+          </div>
+          <dl class="duplicate-dl">
+            <dt>作者</dt><dd id="dup-existing-author">—</dd>
+            <dt>格式</dt><dd id="dup-existing-format">—</dd>
+            <dt>章节数</dt><dd id="dup-existing-chapters">—</dd>
+            <dt>字数</dt><dd id="dup-existing-words">—</dd>
+            <dt>语言</dt><dd id="dup-existing-language">—</dd>
+            <dt>添加日期</dt><dd id="dup-existing-date">—</dd>
+          </dl>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-ghost" onclick="closeDuplicateModal()">取消上传</button>
+      <button type="button" class="btn btn-primary" id="dup-force-btn">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="12" y1="5" x2="12" y2="19"></line>
+          <line x1="5" y1="12" x2="19" y2="12"></line>
+        </svg>
+        确认上传（非同一本书）
+      </button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/pages/upload.js') }}"></script>
+{% endblock %}

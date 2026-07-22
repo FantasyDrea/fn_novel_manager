@@ -1,0 +1,18 @@
+#!/bin/bash
+# cmd/install_callback — 安装后回调（写入默认配置到 settings.conf）
+
+PORT="${wizard_port:-5000}"
+SETTINGS_FILE="${TRIM_PKGETC}/settings.conf"
+
+# 创建必要的数据目录
+mkdir -p "${TRIM_PKGVAR}/library"
+mkdir -p "${TRIM_PKGVAR}/uploads"
+
+# 持久化端口配置到 settings.conf（三级优先级由 cmd/main 处理）
+mkdir -p "$(dirname "${SETTINGS_FILE}")"
+cat > "${SETTINGS_FILE}" <<EOF
+PORT=${PORT}
+EOF
+
+echo "Installation complete. Port configured: ${PORT}"
+exit 0

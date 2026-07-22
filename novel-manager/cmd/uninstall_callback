@@ -1,0 +1,12 @@
+#!/bin/bash
+# cmd/uninstall_callback — 卸载后回调（根据用户选择清理数据）
+
+if [ "${wizard_data_action}" = "delete" ]; then
+  echo "Deleting all application data..."
+  rm -rf "${TRIM_PKGVAR}"
+  rm -rf "${TRIM_DATA_SHARE_PATHS}"
+  echo "All data deleted"
+else
+  echo "Data retained at ${TRIM_PKGVAR}"
+fi
+exit 0

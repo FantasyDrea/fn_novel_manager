@@ -1,0 +1,59 @@
+/* ==========================================================================
+   layout/main-layout.css — 应用主布局、内容容器、页面标题
+   ========================================================================== */
+
+/* ---- 应用布局：侧边栏 + 内容 ---- */
+.app-layout {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+/* 无侧边栏时，内容全宽 */
+.app-layout--no-sidebar {
+  /* 占位 */
+}
+
+/* ---- 主内容区 ---- */
+.app-content {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--space-lg) var(--space-xl);
+  background: var(--background);
+  min-width: 0;
+}
+
+/* 全宽内容（限宽居中） */
+.app-content--full {
+  max-width: 1140px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+/* ---- 主容器（无侧边栏页面使用） ---- */
+.main-container {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 0 var(--space-md) var(--space-2xl);
+}
+
+/* ---- 页面标题 ---- */
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-md);
+  margin-bottom: var(--space-md);
+}
+.page-title {
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: var(--foreground);
+  letter-spacing: -0.02em;
+}
+.page-subtitle {
+  font-size: 0.85rem;
+  color: var(--muted-foreground);
+  margin-top: var(--space-xs);
+}

@@ -1,0 +1,5 @@
+# 开发/测试依赖（不打包进生产镜像，运行时不需要）
+# 安装： .venv/Scripts/python -m pip install -r requirements-dev.txt
+#
+# 生产依赖见 requirements.txt
+pytest==9.1.1

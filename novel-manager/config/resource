@@ -1,0 +1,22 @@
+{
+  "data-share": {
+    "shares": [
+      {
+        "name": "books",
+        "permission": {
+          "rw": ["novel_user"]
+        }
+      }
+    ]
+  },
+  "compute": {
+    "cpu": {
+      "limit": "2",
+      "reservation": "0.5"
+    },
+    "memory": {
+      "limit": "512Mi",
+      "reservation": "128Mi"
+    }
+  }
+}

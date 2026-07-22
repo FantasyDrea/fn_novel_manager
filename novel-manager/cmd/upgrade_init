@@ -1,0 +1,12 @@
+#!/bin/bash
+# cmd/upgrade_init — 升级前（备份数据库）
+DB_PATH="${TRIM_PKGVAR}/novel_manager.db"
+if [ -f "${DB_PATH}" ]; then
+  BACKUP_PATH="${DB_PATH}.backup-$(date '+%Y%m%d%H%M%S')"
+  cp "${DB_PATH}" "${BACKUP_PATH}"
+  echo "Database backed up to: ${BACKUP_PATH}"
+  echo "To restore, run: cp ${BACKUP_PATH} ${DB_PATH}"
+else
+  echo "No existing database found, skipping backup"
+fi
+exit 0
