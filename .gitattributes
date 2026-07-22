@@ -1,0 +1,22 @@
+# NovelManager —— 换行符与二进制属性策略
+# 目的：仓库落地后，防止 Windows 检出（core.autocrlf=true）把随后要在 fnOS(Linux)
+#       执行/打包的脚本换成 CRLF，导致 `#!/bin/sh\r` 或打包脚本在 Linux 上损坏。
+# 策略：默认交给 git 归一化文本；对“必须 LF”的脚本显式强制 LF。
+
+* text=auto
+
+# 必须保持 LF 的可执行/脚本文件（fnOS 生命周期脚本、网关入口、git 钩子）
+*.sh              text eol=lf
+novel-manager/cmd/*                       text eol=lf
+novel-manager/wizard/*                    text eol=lf
+novel-manager/config/*                    text eol=lf
+novel-manager/app/ui/config               text eol=lf
+novel-manager/app/server/scripts/hooks/*  text eol=lf
+
+# 二进制资源（避免被当作文本做换行/差异处理）
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.epub  binary
+*.zip   binary
+*.db    binary
