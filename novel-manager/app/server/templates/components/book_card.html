@@ -1,0 +1,74 @@
+{# ==========================================================================
+   book_card.html — 可复用的书籍卡片组件（网格视图）
+
+   使用变量:
+     - book: 书籍对象，包含以下属性：
+       book.id, book.title, book.author_sort, book.cover_url,
+       book.formats (list), book.rating, book.rating_count, book.folders (list)
+   ========================================================================== #}
+{% macro book_card(book) %}
+<div class="book-card" role="article" aria-label="{{ book.title }} — {{ book.author_sort or (book.authors[0].name if book.authors else '') }}"
+     data-book-id="{{ book.id }}">
+  <a href="{{ url_for('main.book_detail', book_id=book.id) }}" class="book-card-link" aria-hidden="true" tabindex="-1">
+    <div class="book-card-cover">
+      {% if book.cover_url %}
+        <img src="{{ book.cover_url }}" alt="{{ book.title }} 的封面" loading="lazy">
+      {% else %}
+        <div class="book-card-placeholder" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+          </svg>
+        </div>
+      {% endif %}
+
+      {# 格式数量徽章：右上角浮动 #}
+      {% if book.formats and book.formats|length > 0 %}
+      <div class="book-card-badges">
+        <span class="badge badge-format-count">{{ book.formats|length }} 格式</span>
+      </div>
+      {% endif %}
+
+      {# 评分：封面右下角浮动 #}
+      {% if book.rating is not none and book.rating > 0 %}
+      <div class="book-card-cover-rating" aria-label="评分 {{ book.rating }} 分">
+        <span class="cover-rating-num">{{ "%.1f"|format(book.rating) }}</span>
+      </div>
+      {% endif %}
+    </div>
+  </a>
+
+  <div class="book-card-info">
+    <div class="book-card-title">
+      <a href="{{ url_for('main.book_detail', book_id=book.id) }}">{{ book.title }}</a>
+    </div>
+    <div class="book-card-author" title="{{ book.author_sort or (book.authors[0].name if book.authors else '') }}">
+      {{ book.author_sort or (book.authors[0].name if book.authors else '') }}
+    </div>
+    {# 章节数 + 字数（始终显示，保持卡片高度一致） #}
+    <div class="book-card-stats">
+      <span>{{ book.chapter_count or 0 }}章</span>
+      <span class="stats-sep">&middot;</span>
+      {% if book.word_count and book.word_count > 0 %}
+        {% if book.word_count >= 10000 %}
+          <span>{{ "%.1f"|format(book.word_count / 10000) }}万字</span>
+        {% else %}
+          <span>{{ book.word_count }}字</span>
+        {% endif %}
+      {% else %}
+        <span>0字</span>
+      {% endif %}
+    </div>
+  </div>
+
+  {# 分组快捷操作：三点菜单 #}
+  <button class="book-card-menu-btn" onclick="event.preventDefault(); event.stopPropagation(); openGroupMenu({{ book.id }})"
+          aria-label="分组操作" title="分组">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+      <circle cx="12" cy="5" r="2"/>
+      <circle cx="12" cy="12" r="2"/>
+      <circle cx="12" cy="19" r="2"/>
+    </svg>
+  </button>
+</div>
+{% endmacro %}

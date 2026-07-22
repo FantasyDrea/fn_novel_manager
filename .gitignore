@@ -1,0 +1,35 @@
+# NovelManager —— 版本控制忽略清单
+# 依据 AGENTS.md 第六节：请勿提交运行时/数据/构建产物。
+# 说明：.qoder/better-loop/ 报告与 .trae/documents/ 计划有意保留在版本控制中，
+#       以便后续 Better Loop 窗口基于版本历史比较改进效果。
+
+# ── Python 虚拟环境 / 字节码 / 缓存 ───────────────────────────────────────────
+.venv/
+env/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+
+# ── 运行时 / 数据产物（AGENTS.md 第六节点名）────────────────────────────────
+*.db
+*.sqlite
+*.sqlite3
+uploads/
+library/
+
+# ── 本地密钥 / 环境（保留 .env.example）───────────────────────────────────────
+.env
+*.secret
+
+# ── 操作系统 / 编辑器杂项 ─────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+*.swp
+*~

@@ -1,0 +1,49 @@
+#!/bin/sh
+# NovelManager pre-commit 钩子（受版本控制，经 `make install-hooks` 安装到 .git/hooks/）
+#
+# 作用：按 AGENTS.md 第五节“改动 X → 跑 Y”的路由，对**本次暂存改动**自动运行
+#       相应 pytest 子集，使文档化的检查路由在“变更接收前”被自动执行。
+#
+# 绕过方式（应急）：
+#   git commit --no-verify        # 跳过所有钩子
+#   NM_SKIP_CHECKS=1 git commit    # 仅跳过本路由检查
+#
+# 稳健性：未建 .venv / 未装 pytest 的机器上不会硬阻断提交（打印提示后放行），
+#         避免钩子沦为“人人 --no-verify”的摆设；一旦工具就绪即恢复强制执行。
+set -e
+
+if [ "${NM_SKIP_CHECKS:-0}" = "1" ]; then
+    echo "[pre-commit] NM_SKIP_CHECKS=1，跳过路由检查"
+    exit 0
+fi
+
+ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+SERVER="$ROOT/novel-manager/app/server"
+RUNNER="$SERVER/scripts/run_checks.py"
+
+if [ ! -f "$RUNNER" ]; then
+    echo "[pre-commit] 未找到 $RUNNER，跳过"
+    exit 0
+fi
+
+# 选择解释器：优先项目 venv（Windows / Linux），否则回退 PATH 上的 python
+if [ -x "$SERVER/.venv/Scripts/python.exe" ]; then
+    PY="$SERVER/.venv/Scripts/python.exe"
+elif [ -x "$SERVER/.venv/bin/python" ]; then
+    PY="$SERVER/.venv/bin/python"
+elif command -v python3 >/dev/null 2>&1; then
+    PY=python3
+elif command -v python >/dev/null 2>&1; then
+    PY=python
+else
+    echo "[pre-commit] 未找到 Python，跳过路由检查（请先创建 .venv）"
+    exit 0
+fi
+
+if ! "$PY" -c "import pytest" >/dev/null 2>&1; then
+    echo "[pre-commit] 未安装 pytest，跳过路由检查（make test-install）"
+    exit 0
+fi
+
+echo "[pre-commit] 按 AGENTS.md 第五节路由检查暂存改动 ..."
+"$PY" "$RUNNER" --staged

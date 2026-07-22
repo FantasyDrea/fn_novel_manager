@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="书籍小说管理器 — 您的个人数字图书馆">
+  <title>{% block title %}书籍小说管理器{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/core/variables.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/core/reset.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/layout/navbar.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/layout/sidebar.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/layout/main-layout.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/layout/detail-layout.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/components/buttons.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/components/forms.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/components/tags.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/components/cards.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/components/tables.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/components/modals.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/components/upload.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/components/pagination.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/components/toolbar.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/states/empty-state.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/states/alerts.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/responsive.css') }}">
+  {% block extra_head %}{% endblock %}
+</head>
+<body>
+  <!-- CSRF Token 供前端 AJAX 请求使用 -->
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <!-- 导航栏：品牌名（左）+ 搜索框（中），无上传链接 -->
+  <nav class="navbar" role="navigation" aria-label="主导航">
+    <div class="navbar-inner">
+      <a href="{{ url_for('main.index') }}" class="navbar-brand" aria-label="回到首页">
+        <svg class="brand-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+          <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+        </svg>
+        书籍管理器
+      </a>
+
+      <div class="navbar-center">
+        <div class="navbar-search-group">
+          {# 搜索字段选择 #}
+          <div class="search-fields-select" id="search-fields-select">
+            <button type="button" class="search-fields-trigger" id="search-fields-trigger" aria-label="选择搜索范围" title="选择搜索范围">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="4" y1="21" x2="4" y2="14"></line>
+                <line x1="4" y1="10" x2="4" y2="3"></line>
+                <line x1="12" y1="21" x2="12" y2="12"></line>
+                <line x1="12" y1="8" x2="12" y2="3"></line>
+                <line x1="20" y1="21" x2="20" y2="16"></line>
+                <line x1="20" y1="12" x2="20" y2="3"></line>
+                <line x1="1" y1="14" x2="7" y2="14"></line>
+                <line x1="9" y1="8" x2="15" y2="8"></line>
+                <line x1="17" y1="16" x2="23" y2="16"></line>
+              </svg>
+              <span class="search-fields-label" id="search-fields-label">全部</span>
+            </button>
+            <div class="search-fields-dropdown" id="search-fields-dropdown">
+              <label class="search-fields-option">
+                <input type="checkbox" value="title" checked> 书名
+              </label>
+              <label class="search-fields-option">
+                <input type="checkbox" value="author"> 作者
+              </label>
+              <label class="search-fields-option">
+                <input type="checkbox" value="description" checked> 简介
+              </label>
+              <label class="search-fields-option">
+                <input type="checkbox" value="series"> 系列
+              </label>
+            </div>
+          </div>
+          {# 搜索输入 #}
+          <form class="navbar-search" action="{{ url_for('main.search') }}" method="GET" role="search" id="navbar-search-form">
+            <input type="hidden" name="search_fields" id="search-fields-input" value="title,description">
+            <span class="search-icon" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+            </span>
+            <input type="text" name="search" placeholder="搜索书名、作者..."
+                   value="{{ request.args.get('search', '') }}" aria-label="搜索书籍">
+          </form>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  {% block body_content %}
+  <div class="app-layout">
+    <aside class="app-sidebar">
+      {% block sidebar %}{% endblock %}
+    </aside>
+    <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+    <main class="app-content" role="main">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+  {% endblock %}
+
+  <script src="{{ url_for('static', filename='js/common/modal.js') }}"></script>
+  <script>
+  // ── 搜索字段多选下拉 ──
+  (function() {
+    'use strict';
+    var trigger = document.getElementById('search-fields-trigger');
+    var dropdown = document.getElementById('search-fields-dropdown');
+    var input = document.getElementById('search-fields-input');
+    var labelEl = document.getElementById('search-fields-label');
+    if (!trigger || !dropdown || !input) return;
+
+    // 从 URL 恢复选择状态
+    var urlParams = new URLSearchParams(window.location.search);
+    var currentFields = urlParams.get('search_fields') || 'title,description';
+    var fieldsSet = new Set(currentFields.split(',').filter(Boolean));
+
+    var checkboxes = dropdown.querySelectorAll('input[type=checkbox]');
+    checkboxes.forEach(function(cb) {
+      cb.checked = fieldsSet.has(cb.value);
+    });
+
+    // ── 字段名 → 中文映射 ──
+    var FIELD_NAMES = {
+      'title': '书名',
+      'author': '作者',
+      'description': '简介',
+      'series': '系列'
+    };
+
+    function updateValue() {
+      var selected = [];
+      checkboxes.forEach(function(cb) { if (cb.checked) selected.push(cb.value); });
+      input.value = selected.join(',');
+      if (selected.length === 4) {
+        labelEl.textContent = '全部字段';
+      } else if (selected.length === 0) {
+        labelEl.textContent = '未选';
+        labelEl.style.color = 'var(--destructive)';
+        return;
+      } else if (selected.length <= 2) {
+        labelEl.textContent = selected.map(function(v) { return FIELD_NAMES[v] || v; }).join('、');
+      } else {
+        labelEl.textContent = selected.length + ' 个字段';
+      }
+      labelEl.style.color = '';
+    }
+
+    updateValue();
+
+    checkboxes.forEach(function(cb) {
+      cb.addEventListener('change', updateValue);
+    });
+
+    // 切换下拉
+    trigger.addEventListener('click', function(e) {
+      e.stopPropagation();
+      dropdown.classList.toggle('open');
+    });
+
+    // 点击外部关闭
+    document.addEventListener('click', function() {
+      dropdown.classList.remove('open');
+    });
+
+    dropdown.addEventListener('click', function(e) {
+      e.stopPropagation();
+    });
+  })();
+  </script>
+  <script>
+  // 全局 CSRF Token 自动注入：拦截 fetch 和 XMLHttpRequest
+  (function() {
+    var csrfMeta = document.querySelector('meta[name="csrf-token"]');
+    var csrfToken = csrfMeta ? csrfMeta.getAttribute('content') : '';
+
+    // 拦截 fetch
+    var originalFetch = window.fetch;
+    window.fetch = function(url, options) {
+      options = options || {};
+      if (options.method && options.method.toUpperCase() !== 'GET') {
+        options.headers = options.headers || {};
+        if (options.headers instanceof Headers) {
+          if (!options.headers.has('X-CSRF-Token')) {
+            options.headers.set('X-CSRF-Token', csrfToken);
+          }
+        } else {
+          options.headers['X-CSRF-Token'] = options.headers['X-CSRF-Token'] || csrfToken;
+        }
+      }
+      return originalFetch.call(this, url, options);
+    };
+
+    // 拦截 XMLHttpRequest
+    var originalXHROpen = XMLHttpRequest.prototype.open;
+    var originalXHRSend = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.open = function(method) {
+      this._csrfMethod = method;
+      return originalXHROpen.apply(this, arguments);
+    };
+    XMLHttpRequest.prototype.send = function() {
+      if (this._csrfMethod && this._csrfMethod.toUpperCase() !== 'GET') {
+        this.setRequestHeader('X-CSRF-Token', csrfToken);
+      }
+      return originalXHRSend.apply(this, arguments);
+    };
+  })();
+  </script>
+  {% block extra_scripts %}{% endblock %}
+</body>
+</html>

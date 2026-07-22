@@ -1,0 +1,51 @@
+#!/bin/bash
+# cmd/config_callback — 处理安装向导配置变更
+# 将 wizard_data_dir 写入 settings.conf，将 wizard_port 持久化并重启服务
+
+LOG_FILE="${TRIM_PKGVAR}/info.log"
+SETTINGS_FILE="${TRIM_PKGETC}/settings.conf"
+
+log_msg() {
+  echo "$(date '+%Y-%m-%d %H:%M:%S') - $1" >> ${LOG_FILE}
+}
+
+# 读取配置向导提交的表单数据
+# fnOS 平台将表单字段以环境变量形式传入（字段名转为大写）
+DATA_DIR_VAL="${wizard_data_dir:-}"
+PORT_VAL="${wizard_port:-}"
+
+log_msg "配置回调: DATA_DIR=${DATA_DIR_VAL}, PORT=${PORT_VAL}"
+
+# 写入 settings.conf（保留已有配置，仅更新变更项）
+touch "${SETTINGS_FILE}"
+
+if [ -n "${DATA_DIR_VAL}" ]; then
+  log_msg "设置自定义数据目录: ${DATA_DIR_VAL}"
+  # 确保数据目录存在
+  mkdir -p "${DATA_DIR_VAL}"
+  mkdir -p "${DATA_DIR_VAL}/uploads"
+  mkdir -p "${DATA_DIR_VAL}/library"
+  # 将 DATA_DIR 写入 settings.conf
+  if grep -q '^DATA_DIR=' "${SETTINGS_FILE}" 2>/dev/null; then
+    sed -i "s|^DATA_DIR=.*|DATA_DIR=${DATA_DIR_VAL}|" "${SETTINGS_FILE}"
+  else
+    echo "DATA_DIR=${DATA_DIR_VAL}" >> "${SETTINGS_FILE}"
+  fi
+fi
+
+if [ -n "${PORT_VAL}" ]; then
+  log_msg "设置端口: ${PORT_VAL}"
+  if grep -q '^PORT=' "${SETTINGS_FILE}" 2>/dev/null; then
+    sed -i "s|^PORT=.*|PORT=${PORT_VAL}|" "${SETTINGS_FILE}"
+  else
+    echo "PORT=${PORT_VAL}" >> "${SETTINGS_FILE}"
+  fi
+fi
+
+log_msg "配置回调完成，重启服务..."
+# 重启服务以应用新配置
+cd "${TRIM_APPDEST}/../" || exit 1
+bash cmd/main stop 2>/dev/null
+bash cmd/main start 2>/dev/null
+
+exit 0

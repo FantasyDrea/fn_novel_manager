@@ -1,0 +1,124 @@
+/* ==========================================================================
+   components/buttons.css — 按钮样式（main.css + base.html btn-pill）
+   ========================================================================== */
+
+/* ---- 基础按钮 ---- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 16px;
+  font-size: 0.9rem;
+  font-weight: 500;
+  font-family: var(--font-family);
+  border: 1px solid transparent;
+  border-radius: var(--radius-btn);
+  cursor: pointer;
+  transition: background var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
+  white-space: nowrap;
+  line-height: 1;
+  user-select: none;
+  background: transparent;
+}
+.btn:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+/* ---- 主要按钮 ---- */
+.btn-primary {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.btn-primary:hover {
+  background: var(--primary-hover);
+}
+
+/* ---- 危险按钮 ---- */
+.btn-danger {
+  background: var(--destructive);
+  color: #ffffff;
+}
+.btn-danger:hover {
+  background: var(--destructive-hover);
+}
+
+/* ---- 幽灵按钮 ---- */
+.btn-ghost {
+  background: transparent;
+  color: var(--secondary-foreground);
+  border-color: var(--border);
+}
+.btn-ghost:hover {
+  background: var(--secondary);
+}
+
+/* ---- 小尺寸 ---- */
+.btn-sm {
+  height: 30px;
+  padding: 0 10px;
+  font-size: 0.8rem;
+}
+
+/* ---- 大尺寸 ---- */
+.btn-lg {
+  height: 44px;
+  padding: 0 24px;
+  font-size: 1rem;
+}
+
+/* ---- 图标按钮 ---- */
+.btn-icon {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-btn);
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--muted-foreground);
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast),
+    border-color var(--transition-fast);
+}
+.btn-icon:hover {
+  background: var(--secondary);
+  color: var(--foreground);
+}
+.btn-icon.active {
+  background: var(--accent);
+  color: var(--primary);
+  border-color: var(--primary);
+}
+
+/* ---- Pill 按钮（base.html 源自定义） ---- */
+.btn-pill {
+  border-radius: var(--radius-btn);
+  padding: 10px 22px;
+  font-weight: 600;
+  font-size: 0.88rem;
+  letter-spacing: 0.01em;
+}
+
+/* ---- 禁用按钮 ---- */
+.btn-disabled,
+.btn.btn-disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  pointer-events: auto;
+}
+.btn-disabled:hover {
+  background: inherit;
+  color: inherit;
+}

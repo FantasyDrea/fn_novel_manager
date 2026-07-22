@@ -1,0 +1,10 @@
+appname        = NovelManager
+version        = 1.0.0
+display_name   = 书籍管理器
+desc           = 私人书籍管理工具。支持TXT智能分章在线阅读、EPUB/TXT格式导出、类Calibre书籍元数据管理。
+source         = thirdparty
+platform       = x86,arm64,armv7
+install_dep_apps = python312
+service_port   = 5000
+desktop_uidir  = ui
+changelog      = 首个版本，支持TXT/EPUB导入、智能章节切分、在线阅读、EPUB/TXT导出。

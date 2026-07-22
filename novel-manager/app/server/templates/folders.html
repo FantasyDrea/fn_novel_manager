@@ -1,0 +1,156 @@
+{# ==========================================================================
+   folders.html — 分组管理页面
+   ========================================================================== #}
+{% extends "base.html" %}
+
+{% block title %}管理分组 - 书籍小说管理器{% endblock %}
+
+{% block sidebar %}
+  <div class="sidebar-section">
+    <a href="{{ url_for('main.index') }}" class="btn btn-ghost" style="display: flex; width: 100%; justify-content: center;">
+      &larr; 返回书库
+    </a>
+  </div>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">管理分组</h1>
+</div>
+
+{# Toast 通知 #}
+<div class="toast-container" id="toast-container" aria-live="polite"></div>
+{% with messages = get_flashed_messages() %}
+  {% if messages %}
+    <script id="flash-data" type="application/json">[
+      {%- for message in messages -%}
+        {"category": "message", "message": "{{ message|replace('"', '\\"') }}"}{% if not loop.last %},{% endif %}
+      {%- endfor -%}
+    ]</script>
+  {% endif %}
+{% endwith %}
+
+{# 创建分组 #}
+<div style="margin-bottom: var(--space-lg);">
+  <form method="POST" action="{{ url_for('folders.create_folder') }}" style="display: flex; gap: var(--space-sm); max-width: 400px;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="text" name="name" class="form-input" placeholder="输入分组名称" required
+           style="flex: 1;">
+    <button type="submit" class="btn btn-primary">创建</button>
+  </form>
+</div>
+
+{# 分组列表 #}
+{% if folders %}
+<div class="book-list-table-wrap">
+  <table class="book-list-table">
+    <thead>
+      <tr>
+        <th>分组名称</th>
+        <th>书籍数量</th>
+        <th>操作</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for folder in folders %}
+      <tr>
+        <td class="col-title">
+          <a href="{{ url_for('main.index', folder=folder.name) }}">{{ folder.name }}</a>
+        </td>
+        <td><span class="folder-count-mgmt" data-folder-id="{{ folder.id }}">—</span></td>
+        <td>
+          <div style="display: flex; gap: var(--space-xs);">
+            <button class="btn btn-ghost btn-sm" onclick="openRenameModal({{ folder.id }}, '{{ folder.name }}')">
+              重命名
+            </button>
+            <form method="POST" action="{{ url_for('folders.delete_folder', folder_id=folder.id) }}"
+                  onsubmit="return confirm('确定要删除分组「{{ folder.name }}」吗？（书籍不会被删除）')">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-ghost btn-sm" style="color: var(--destructive);">删除</button>
+            </form>
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="empty-state">
+  <div class="empty-state-icon" aria-hidden="true">
+    <svg width="72" height="72" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+    </svg>
+  </div>
+  <h2 class="empty-state-title">还没有分组</h2>
+  <p class="empty-state-text">创建分组来分类管理您的书籍。</p>
+</div>
+{% endif %}
+
+{# 重命名模态框 #}
+<div class="modal-overlay" id="rename-modal" role="dialog" aria-modal="true">
+  <div class="modal" style="max-width: 400px;">
+    <div class="modal-header">
+      <h2 class="modal-title">重命名分组</h2>
+      <button class="modal-close" onclick="closeModal('rename-modal')" aria-label="关闭">&times;</button>
+    </div>
+    <form method="POST" id="rename-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="modal-body">
+        <input type="text" name="name" id="rename-input" class="form-input" required placeholder="输入新名称">
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" onclick="closeModal('rename-modal')">取消</button>
+        <button type="submit" class="btn btn-primary">保存</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/common/modal.js') }}"></script>
+<script>
+// 加载分组数量
+(function() {
+  fetch('/folders/api/groups')
+    .then(function(r) { return r.json(); })
+    .then(function(groups) {
+      // 管理页面数量
+      document.querySelectorAll('.folder-count-mgmt').forEach(function(el) {
+        var fid = parseInt(el.getAttribute('data-folder-id'));
+        var g = groups.find(function(x) { return x.id === fid; });
+        if (g) el.textContent = g.book_count + ' 本';
+      });
+      // 侧边栏数量
+      groups.forEach(function(g) {
+        var fc = document.getElementById('folder-count-' + g.id);
+        if (fc && g.book_count) fc.textContent = g.book_count;
+      });
+    });
+})();
+
+function openRenameModal(folderId, currentName) {
+  document.getElementById('rename-input').value = currentName;
+  document.getElementById('rename-form').action = '/folders/' + folderId + '/update';
+  openModal('rename-modal');
+}
+
+// Toast 通知
+(function() {
+  var flashEl = document.getElementById('flash-data');
+  if (!flashEl) return;
+  try {
+    var messages = JSON.parse(flashEl.textContent);
+    var container = document.getElementById('toast-container');
+    messages.forEach(function(msg) {
+      var toast = document.createElement('div');
+      toast.className = 'toast toast-message';
+      toast.textContent = msg.message;
+      container.appendChild(toast);
+      setTimeout(function() { if (toast.parentNode) toast.remove(); }, 3500);
+    });
+  } catch(e) {}
+})();
+</script>
+{% endblock %}

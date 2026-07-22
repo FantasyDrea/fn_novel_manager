@@ -1,0 +1,185 @@
+#!/bin/bash
+# cmd/main — 启动/停止/状态检查
+
+LOG_FILE="${TRIM_PKGVAR}/info.log"
+PID_FILE="${TRIM_PKGVAR}/app.pid"
+VENV_DIR="${TRIM_PKGVAR}/.venv"
+APP_DIR="${TRIM_APPDEST}/server"
+SETTINGS_FILE="${TRIM_PKGETC}/settings.conf"
+# 端口优先级: settings.conf PORT > TRIM_SERVICE_PORT > 默认5000
+PORT=""
+
+log_msg() {
+  echo "$(date '+%Y-%m-%d %H:%M:%S') - $1" >> ${LOG_FILE}
+}
+
+load_settings() {
+  if [ -f "${SETTINGS_FILE}" ]; then
+    . "${SETTINGS_FILE}"
+  fi
+  # 三级端口优先级
+  PORT="${PORT:-${TRIM_SERVICE_PORT:-5000}}"
+  # 自定义数据目录（安装向导可配置）
+  if [ -n "${DATA_DIR:-}" ] && [ -d "${DATA_DIR}" ]; then
+    export CUSTOM_DATA_DIR="${DATA_DIR}"
+  fi
+}
+
+setup_venv() {
+  # 配置 Python 3.12 环境
+  export PATH=/var/apps/python312/target/bin:$PATH
+
+  # 检查 python3 是否可用
+  if ! command -v python3 >/dev/null 2>&1; then
+    log_msg "ERROR: python3 not found in PATH"
+    return 1
+  fi
+
+  # 检查 pip 是否可用
+  if ! command -v pip >/dev/null 2>&1; then
+    log_msg "ERROR: pip not found in PATH"
+    return 1
+  fi
+
+  # 验证 APP_DIR 存在
+  if [ ! -d "${APP_DIR}" ]; then
+    log_msg "ERROR: Application directory not found at ${APP_DIR}"
+    return 1
+  fi
+
+  if [ ! -d "${VENV_DIR}" ]; then
+    log_msg "Creating virtual environment..."
+    python3 -m venv "${VENV_DIR}" 2>> ${LOG_FILE}
+    if [ $? -ne 0 ]; then
+      log_msg "ERROR: Failed to create virtual environment"
+      return 1
+    fi
+  fi
+
+  source "${VENV_DIR}/bin/activate" 2>> ${LOG_FILE}
+  if [ $? -ne 0 ]; then
+    log_msg "ERROR: Failed to activate virtual environment"
+    return 1
+  fi
+
+  # 检查并安装依赖（仅在 requirements.txt 变化时重新安装）
+  if [ -f "${APP_DIR}/requirements.txt" ]; then
+    local hash_file="${VENV_DIR}/.requirements_hash"
+    local current_hash=$(md5sum "${APP_DIR}/requirements.txt" 2>/dev/null | cut -d' ' -f1)
+    local saved_hash=""
+    if [ -f "${hash_file}" ]; then
+      saved_hash=$(cat "${hash_file}")
+    fi
+
+    if [ "${current_hash}" != "${saved_hash}" ]; then
+      log_msg "Installing dependencies..."
+      pip install --quiet --no-cache-dir -r "${APP_DIR}/requirements.txt" >> ${LOG_FILE} 2>&1
+      if [ $? -ne 0 ]; then
+        log_msg "ERROR: Failed to install dependencies. Check ${LOG_FILE} for details."
+        return 1
+      fi
+      printf '%s' "${current_hash}" > "${hash_file}"
+    fi
+  fi
+  return 0
+}
+
+status() {
+  if [ -f "${PID_FILE}" ]; then
+    pid=$(head -n 1 "${PID_FILE}" | tr -d '[:space:]')
+    if [ -n "${pid}" ] && kill -0 "${pid}" 2>/dev/null; then
+      return 0
+    fi
+    rm -f "${PID_FILE}"
+  fi
+  return 1
+}
+
+start_process() {
+  if status; then
+    log_msg "Application is already running"
+    return 0
+  fi
+
+  load_settings
+  log_msg "Starting application on port ${PORT}..."
+
+  setup_venv
+  if [ $? -ne 0 ]; then
+    log_msg "Failed to setup virtual environment"
+    return 1
+  fi
+
+  # 确保数据目录存在
+  mkdir -p "${TRIM_PKGVAR}/library"
+  mkdir -p "${TRIM_PKGVAR}/uploads"
+
+  # 用 gunicorn 启动 Flask 应用（使用 --factory 支持应用工厂模式）
+  cd "${APP_DIR}"
+  export DB_PATH="${TRIM_PKGVAR}/novel_manager.db"
+  export DATA_DIR="${TRIM_PKGVAR}"
+  export UPLOAD_DIR="${TRIM_PKGVAR}/uploads"
+  export LIBRARY_DIR="${TRIM_PKGVAR}/library"
+
+  # 统一网关 socket 监听（如果网关配置存在）
+  SOCKET_PATH="${TRIM_APPDEST}/app.sock"
+  BIND_ADDR="unix:${SOCKET_PATH}"
+  # 同时绑定 TCP 端口作为回退（兑容旧版 fnOS 无网关场景）
+  gunicorn --factory -w 1 --threads 4 \
+    -b "${BIND_ADDR}" \
+    -b "127.0.0.1:${PORT}" \
+    --timeout 120 \
+    --access-logfile "${LOG_FILE}" \
+    --error-logfile "${LOG_FILE}" \
+    app:create_app \
+    >> ${LOG_FILE} 2>&1 &
+
+  printf "%s" "$!" > ${PID_FILE}
+  log_msg "Application started with PID $(cat ${PID_FILE})"
+  return 0
+}
+
+stop_process() {
+  log_msg "Stopping application..."
+  if [ -r "${PID_FILE}" ]; then
+    pid=$(head -n 1 "${PID_FILE}" | tr -d '[:space:]')
+    log_msg "pid=${pid}"
+    if ! kill -0 "${pid}" 2>/dev/null; then
+      rm -f "${PID_FILE}"
+      return 0
+    fi
+    log_msg "Sending TERM signal to PID:${pid}..."
+    kill -TERM "${pid}" >> ${LOG_FILE} 2>&1
+    local count=0
+    while kill -0 "${pid}" 2>/dev/null && [ $count -lt 10 ]; do
+      sleep 1
+      count=$((count + 1))
+    done
+    if kill -0 "${pid}" 2>/dev/null; then
+      log_msg "Force killing PID:${pid}..."
+      kill -KILL "${pid}"
+    fi
+    rm -f "${PID_FILE}"
+  fi
+  log_msg "Application stopped"
+  return 0
+}
+
+case $1 in
+  start)
+    start_process
+    ;;
+  stop)
+    stop_process
+    ;;
+  status)
+    if status; then
+      exit 0
+    else
+      exit 3
+    fi
+    ;;
+  *)
+    exit 1
+    ;;
+esac

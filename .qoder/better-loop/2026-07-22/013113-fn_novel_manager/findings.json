@@ -1,0 +1,163 @@
+{
+  "summary": {
+    "projectName": "fn_novel_manager",
+    "locale": "zh-CN",
+    "modelId": "agent-work-loop-v4",
+    "reportContractVersion": 24,
+    "overview": "小说管理器（Flask 后端 + 打包为 fnOS FPK）在应用打包与运行/升级/卸载的安全声明上较完整，但几乎没有面向编码智能体的 Harness：缺少智能体入口与边界/风险地图、缺少自动化验证层、无版本控制与验收门禁、也无经验沉淀载体。本次为 session-limited 评审（0 个可用会话、非 git 仓库、evidence-pack 无法运行），结论主要基于静态项目证据；FPK 的备份/完整性/权限等安全控制均为声明，未观察到在 fnOS 上被真实执行。",
+    "aiAgentPractice": {
+      "inspectedSurfaces": [
+        "Rules",
+        "Skills",
+        "Custom Agents"
+      ],
+      "coverageRows": [
+        {
+          "surface": "Rules",
+          "scopes": [
+            "Project"
+          ],
+          "count": 0,
+          "paths": []
+        },
+        {
+          "surface": "Skills",
+          "scopes": [
+            "Project"
+          ],
+          "count": 0,
+          "paths": []
+        },
+        {
+          "surface": "Custom Agents",
+          "scopes": [
+            "Project"
+          ],
+          "count": 0,
+          "paths": []
+        }
+      ]
+    },
+    "suggestions": [],
+    "assignmentSummaries": [],
+    "dimensions": [
+      {
+        "id": "task-understanding",
+        "label": "任务理解",
+        "score": 40,
+        "summary": "有常规目录结构与规划文档，但没有智能体入口、边界地图或高风险区路由；0 会话下任务理解行为不可观察。",
+        "findingRefs": [
+          "no-agent-entrypoint"
+        ]
+      },
+      {
+        "id": "controlled-execution",
+        "label": "可控执行",
+        "score": 56,
+        "summary": "依赖已钉死、本地与 FPK 运行脚本齐备、权限最小化有声明；但环境变量隐式、无 .env 样例与 doctor/reset，且均未观察到执行。",
+        "findingRefs": [
+          "implicit-env-no-doctor"
+        ]
+      },
+      {
+        "id": "change-validation",
+        "label": "改动验证",
+        "score": 34,
+        "summary": "仅有一个无断言的手动 smoke，无 pytest/lint/CI；核心与安全逻辑改动后缺少可运行、可定位、可复验的检查。",
+        "findingRefs": [
+          "no-automated-validation"
+        ]
+      },
+      {
+        "id": "reliable-delivery",
+        "label": "可靠交付",
+        "score": 45,
+        "summary": "FPK 有备份/完整性/卸载门控等恢复声明，但非 git 仓库、无 CI/PR，验收与按版本回滚均缺失，且安全控制未观察到执行。",
+        "findingRefs": [
+          "no-version-control-acceptance"
+        ]
+      },
+      {
+        "id": "learning-capture",
+        "label": "经验沉淀",
+        "score": 35,
+        "summary": "会话与提交历史均为空、无学习/知识载体，无法判断重复工作或验证改进；仅完成了有界评审（下限 35）。",
+        "findingRefs": [
+          "learning-capture-unobservable"
+        ]
+      }
+    ]
+  },
+  "findings": [
+    {
+      "id": "no-agent-entrypoint",
+      "title": "缺少面向智能体的入口与边界/风险地图",
+      "severity": "Medium",
+      "reason": "仓库没有任何面向编码智能体的导航入口（无 AGENTS.md/CLAUDE.md/README、无项目级规则），也没有目录职责表、领域/边界地图或『高风险区→对应检查』的路由。智能体只能靠遍历整库与目录命名（models/routes/services/utils、cmd/、config/）推断结构，而上传解析、导出/EPUB、security.py 的 CSRF 与网关认证等高风险区没有被标注。.trae/documents/ 下虽有规划文档，但不承担入口路由职责。",
+      "expectedOutput": [
+        "一份根目录导航入口，含目录职责表、高风险区与任务→检查路由，且路径/命令经核对与仓库一致。"
+      ],
+      "expectedArtifact": "AGENTS.md",
+      "aiFixPrompt": "/better-loop fix this issue\n\n在仓库根目录新增一份 80–150 行的导航式智能体入口（如 AGENTS.md），包含：项目定位、目录职责表（models/routes/services/utils、cmd/ FPK 生命周期、config/privilege 权限）、高风险区（上传/导出/security.py CSRF 与网关认证）、以及『改动 X 时运行 Y』的任务→检查路由。不要改动应用代码。\n\n## Validation\n\n- 打开新入口，核对其中的路径与命令与仓库现状一致\n- 确认高风险区及其对应检查/验证路径均已列出",
+      "dimensionRefs": [
+        "task-understanding"
+      ]
+    },
+    {
+      "id": "no-automated-validation",
+      "title": "改动后没有可执行的自动化验证层",
+      "severity": "High",
+      "reason": "唯一的『测试』(novel-manager/app/test_app.py) 只是导入应用并打印路由的手动 smoke，没有任何断言；仓库无 pytest/conftest、无 lint/typecheck 配置、无 CI。因此对核心逻辑（章节切分/上传解析、EPUB 导出、广告过滤、security.py 的 CSRF 豁免分支）的任何改动都缺少可快速运行、可定位、可复验的检查，回归无法被及时发现。",
+      "expectedOutput": [
+        "针对章节切分、EPUB 导出与 CSRF 豁免分支的 pytest 单测，可通过一个快速命令运行，断言执行且能在回归时失败。"
+      ],
+      "expectedArtifact": "测试套件 (pytest)",
+      "aiFixPrompt": "/better-loop fix this issue\n\n引入 pytest，并为最高风险的纯逻辑补最小单元测试：优先覆盖章节切分/文本处理 (utils/text_utils.py、utils/ad_filter.py)、EPUB 构建 (utils/epub_builder.py) 与 security.py 的 CSRF/网关认证豁免分支（带/不带 token 的 /api/ JSON 请求）。暴露一个快速命令（如 pytest -q 作为 test:fast）。只加测试与必要的测试配置，不改动业务行为。\n\n## Validation\n\n- 运行该测试套件，确认断言真实执行并通过\n- 故意引入一个回归，确认相关测试失败并给出可定位的文件/行/原因",
+      "dimensionRefs": [
+        "change-validation"
+      ]
+    },
+    {
+      "id": "no-version-control-acceptance",
+      "title": "无版本控制，缺少变更验收与按版本回滚的边界",
+      "severity": "Medium",
+      "reason": "该工作区不是 git 仓库（evidence-pack 因 git rev-parse 失败而无法运行），因此没有与基线的差异对比、没有 PR/评审/CI 验收门禁，也无法把智能体产生的改动按版本回退。FPK 侧虽有较好的运行期恢复声明（cmd/upgrade_init 升级前备份 DB、upgrade_callback 用 sqlite integrity_check 校验、uninstall_callback 的 rm -rf 仅在 wizard_data_action=delete 时触发），但这些是声明，本次评审无法观察到它们在 fnOS 上被真实执行；源代码层面则完全没有验收与回滚边界。",
+      "expectedOutput": [
+        "已初始化的 git 基线与 .gitignore，加上一条提交/合入前运行的快速检查，使改动可对比、可回退、可在失败时被拦截。"
+      ],
+      "expectedArtifact": "版本控制 + 合入前检查",
+      "aiFixPrompt": "/better-loop fix this issue\n\n为项目建立最小的验收与回滚边界：在仓库初始化版本控制（git init 并提交现有基线，配好 .gitignore 忽略 .venv/、test_data/ 产物、uploads/ 导出物），并为改动引入一条轻量的合入前检查（如提交前运行 test:fast）。不要修改 FPK 生命周期脚本的业务逻辑。\n\n## Validation\n\n- 确认可对当前改动做基线差异对比，且能按版本回退\n- 确认合入前检查会在验证失败时阻止接受",
+      "dimensionRefs": [
+        "reliable-delivery"
+      ]
+    },
+    {
+      "id": "implicit-env-no-doctor",
+      "title": "启动依赖隐式环境，缺少环境样例与 doctor/reset 命令面",
+      "severity": "Low",
+      "reason": "依赖已完全钉死版本 (novel-manager/app/server/requirements.txt)，本地开发有 run_dev.py（自动建目录、设环境变量），生产有 cmd/main（gunicorn --factory、按 requirements md5 变更重装、优雅停机），起步条件较好。但没有 .env.example，环境变量隐式散落在 config.py/dev_config.py；cmd/main 假定了一个只在 fnOS 上提供的 python312 运行时，却未在文档中说明；也没有一键 setup/doctor/reset 或健康检查。智能体从干净状态启动时需要猜测环境变量与运行时。",
+      "expectedOutput": [
+        "一份枚举必需环境变量的 .env.example，以及说明本地与 fnOS 两种运行方式与最简健康检查的文档，使干净环境可无猜测启动。"
+      ],
+      "expectedArtifact": ".env.example + 运行/健康说明",
+      "aiFixPrompt": "/better-loop fix this issue\n\n补齐可复现启动契约：新增 .env.example 列出所有必需环境变量（含默认/示例值），并在入口文档中说明『本地 (run_dev.py) vs fnOS (cmd/main，python312 运行时)』两种运行方式，以及一个最简健康/doctor 检查（如检查端口、必需目录、依赖是否就绪）。不要改动运行脚本的行为。\n\n## Validation\n\n- 从干净检出按文档 setup，确认开发服务器可启动\n- 运行 doctor/健康检查并确认它能报告缺失的环境变量或目录",
+      "dimensionRefs": [
+        "controlled-execution"
+      ]
+    },
+    {
+      "id": "learning-capture-unobservable",
+      "title": "缺少经验沉淀载体，且无历史可判断重复工作或验证改进",
+      "severity": "Low",
+      "reason": "本次为 session-limited 评审：0 个可用会话、且工作区非 git 仓库，两条纵向证据通道（会话历史与提交历史）均为空，因此无法判断是否存在重复工作，也无法用后续可比结果验证任何改进。项目也没有可复用的知识/决策载体（无 AGENTS.md、无项目 Skill、无 ADR/规范路由、无记忆）。.trae/documents/ 下虽有若干规划/修复/重构文档，但没有任何 owner 把这些反复出现的工作沉淀为可复用、可验证的改进。",
+      "expectedOutput": [
+        "一个轻量的决策/经验记录 owner，至少含一条带验证方式的反复出现决策，供后续同类任务引用。"
+      ],
+      "expectedArtifact": "决策/经验记录 (ADR)",
+      "aiFixPrompt": "/better-loop fix this issue\n\n建立最小的经验沉淀载体：新增一个轻量的决策/经验记录 owner（如 docs/decisions 下的 ADR，或根入口中的『决策与经验』小节），用于记录反复出现的修复及其对应的验证方式；在版本控制就绪后，再评估是否需要把某类重复工作固化为可复用流程（走 Loop Discovery，仅评估、不自动创建或排程）。\n\n## Validation\n\n- 确认该载体至少记录了一条反复出现的决策及其检查方式\n- 确认后续同类任务能引用到该记录",
+      "dimensionRefs": [
+        "learning-capture"
+      ]
+    }
+  ]
+}

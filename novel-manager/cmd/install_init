@@ -1,0 +1,3 @@
+#!/bin/bash
+# cmd/install_init — 安装前初始化（环境检查）
+exit 0

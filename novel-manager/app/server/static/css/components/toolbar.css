@@ -1,0 +1,68 @@
+/* ==========================================================================
+   components/toolbar.css — 工具栏 + 视图切换按钮组
+   ========================================================================== */
+
+/* ---- 工具栏容器 ---- */
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  margin-bottom: var(--space-md);
+  flex-wrap: wrap;
+  padding: var(--space-md);
+  background: var(--card);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border);
+}
+
+/* ---- 工具栏左右分区 ---- */
+.toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-left: auto;
+}
+
+/* ---- 工具栏分隔线 ---- */
+.toolbar-divider {
+  width: 1px;
+  height: 24px;
+  background: var(--border);
+  margin: 0 var(--space-xs);
+}
+
+/* ---- 视图切换按钮组 ---- */
+.view-toggle {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-btn);
+  overflow: hidden;
+}
+.view-toggle-btn {
+  height: 34px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: var(--card);
+  color: var(--muted-foreground);
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+  line-height: 1;
+}
+.view-toggle-btn:not(:last-child) {
+  border-right: 1px solid var(--border);
+}
+.view-toggle-btn:hover {
+  background: var(--secondary);
+}
+.view-toggle-btn.active {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}

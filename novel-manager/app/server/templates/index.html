@@ -1,0 +1,707 @@
+{# ==========================================================================
+   index.html — 首页：侧边栏筛选 + 网格/列表视图 + 分页
+   豆包风格：248px 左侧栏 + 主内容区域
+   ========================================================================== #}
+{% extends "base.html" %}
+{% from "components/book_card.html" import book_card with context %}
+
+{% block title %}我的书库 - 书籍小说管理器{% endblock %}
+
+{# ---- 侧边栏 ---- #}
+{% block sidebar %}
+  {# 折叠切换按钮 — 融入侧边栏顶部的醒目按钮 #}
+  <button class="sidebar-toggle" id="sidebar-toggle" aria-label="折叠侧边栏" title="折叠侧边栏">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+      <line x1="9" y1="3" x2="9" y2="21"></line>
+    </svg>
+    <span class="sidebar-toggle-text">折叠侧边栏</span>
+  </button>
+
+  {# 上传按钮 #}
+  <div class="sidebar-section">
+    <a href="{{ url_for('main.upload_page') }}" class="btn btn-primary btn-pill" style="display: flex; width: 100%; justify-content: center;">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="12" y1="5" x2="12" y2="19"></line>
+        <line x1="5" y1="12" x2="19" y2="12"></line>
+      </svg>
+      <span class="sidebar-btn-text">上传书籍</span>
+    </a>
+  </div>
+
+  {# 排序 + 视图切换 #}
+  <div class="sidebar-section">
+    <div class="sidebar-section-header">
+      <span class="sidebar-section-title" style="margin-bottom: 0;">排序</span>
+      <div class="sidebar-view-toggle" role="radiogroup" aria-label="视图模式">
+        <button class="sidebar-view-btn {% if current_filters.view != 'list' %}active{% endif %}"
+                role="radio" aria-checked="{{ 'true' if current_filters.view != 'list' else 'false' }}"
+                aria-label="网格视图" title="网格视图"
+                onclick="updateView('grid')">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="7" height="7"></rect>
+            <rect x="14" y="3" width="7" height="7"></rect>
+            <rect x="3" y="14" width="7" height="7"></rect>
+            <rect x="14" y="14" width="7" height="7"></rect>
+          </svg>
+        </button>
+        <button class="sidebar-view-btn {% if current_filters.view == 'list' %}active{% endif %}"
+                role="radio" aria-checked="{{ 'true' if current_filters.view == 'list' else 'false' }}"
+                aria-label="列表视图" title="列表视图"
+                onclick="updateView('list')">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="8" y1="6" x2="21" y2="6"></line>
+            <line x1="8" y1="12" x2="21" y2="12"></line>
+            <line x1="8" y1="18" x2="21" y2="18"></line>
+            <line x1="3" y1="6" x2="3.01" y2="6"></line>
+            <line x1="3" y1="12" x2="3.01" y2="12"></line>
+            <line x1="3" y1="18" x2="3.01" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+    </div>
+    <label for="sort-select" class="sr-only">排序方式</label>
+    <select id="sort-select" class="sidebar-select" aria-label="排序方式" onchange="updateSort(this.value)">
+      <option value="timestamp" {% if current_filters.sort_by == 'timestamp' or not current_filters.sort_by %}selected{% endif %}>最近添加</option>
+      <option value="title" {% if current_filters.sort_by == 'title' %}selected{% endif %}>书名</option>
+      <option value="author_sort" {% if current_filters.sort_by == 'author_sort' %}selected{% endif %}>作者</option>
+      <option value="rating" {% if current_filters.sort_by == 'rating' %}selected{% endif %}>评分</option>
+    </select>
+  </div>
+
+  {# 状态筛选 #}
+  {% if all_shelves %}
+  <div class="sidebar-section">
+    <span class="sidebar-section-title">书籍状态</span>
+    <div class="sidebar-tags">
+      <a href="{{ update_filter(shelf=None) }}" class="sidebar-tag {% if not current_filters.shelf %}active{% endif %}">
+        全部
+      </a>
+      {% for shelf in all_shelves %}
+      <a href="{{ update_filter(shelf=shelf.name) }}" class="sidebar-tag {% if current_filters.shelf == shelf.name %}active{% endif %}">
+        {{ shelf.name }}
+        {% if shelf.book_count %}<span class="tag-count">{{ shelf.book_count }}</span>{% endif %}
+      </a>
+      {% endfor %}
+    </div>
+    <a href="{{ url_for('shelves.shelf_page') }}" class="sidebar-manage-link">管理状态 →</a>
+  </div>
+  {% endif %}
+
+  {# 标签筛选 #}
+  {% if all_tags %}
+  <div class="sidebar-section">
+    <div class="sidebar-section-title">标签</div>
+    <div class="sidebar-tags">
+      <a href="{{ update_filter(tag=None) }}" class="sidebar-tag {% if not current_filters.tag %}active{% endif %}">
+        全部
+      </a>
+      {% for tag in all_tags %}
+      <a href="{{ update_filter(tag=tag.name) }}" class="sidebar-tag {% if current_filters.tag == tag.name %}active{% endif %}">
+        {{ tag.name }}
+        {% if tag.count %}<span class="tag-count">{{ tag.count }}</span>{% endif %}
+      </a>
+      {% endfor %}
+    </div>
+    <a href="{{ url_for('tags.tag_management_page') }}" class="sidebar-manage-link">管理标签 →</a>
+  </div>
+  {% endif %}
+
+  {# 分组筛选 #}
+  <div class="sidebar-section">
+    <span class="sidebar-section-title">分组</span>
+    <div class="sidebar-tags">
+      <a href="{{ update_filter(folder=None) }}" class="sidebar-tag {% if not current_filters.folder %}active{% endif %}">
+        全部
+      </a>
+      {% for f in all_folders %}
+      <a href="{{ update_filter(folder=f.name) }}" class="sidebar-tag {% if current_filters.folder == f.name %}active{% endif %}">
+        {{ f.name }}
+        <span class="tag-count folder-count" id="folder-count-{{ f.id }}"></span>
+      </a>
+      {% endfor %}
+      <a href="{{ update_filter(folder='__unfiled__') }}" class="sidebar-tag {% if current_filters.folder == '__unfiled__' %}active{% endif %}">
+        未分类
+      </a>
+    </div>
+    <a href="{{ url_for('folders.folder_page') }}" class="sidebar-manage-link">管理分组 →</a>
+  </div>
+
+  {# 字数范围筛选 #}
+  <div class="sidebar-section">
+    <span class="sidebar-section-title">字数范围</span>
+    <div class="sidebar-tags">
+      {% set word_ranges = [
+        ('0-10w', '10万字以下'),
+        ('10w-30w', '10~30万字'),
+        ('30w-100w', '30~100万字'),
+        ('100+', '100万字以上'),
+      ] %}
+      <a href="{{ update_filter(word_count_range=None) }}" class="sidebar-tag {% if not current_filters.word_count_range %}active{% endif %}">
+        不限
+      </a>
+      {% for val, label in word_ranges %}
+      <a href="{{ update_filter(word_count_range=val) }}" class="sidebar-tag {% if current_filters.word_count_range == val %}active{% endif %}">
+        {{ label }}
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+
+  {# 系列筛选 #}
+  {% if all_series %}
+  <div class="sidebar-section">
+    <div class="sidebar-section-title">系列</div>
+    <div class="sidebar-tags">
+      <a href="{{ update_filter(series=None) }}" class="sidebar-tag {% if not current_filters.series %}active{% endif %}">
+        全部
+      </a>
+      {% for s in all_series %}
+      <a href="{{ update_filter(series=s.name) }}" class="sidebar-tag {% if current_filters.series == s.name %}active{% endif %}">
+        {{ s.name }}
+        {% if s.count %}<span class="tag-count">{{ s.count }}</span>{% endif %}
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+{% endblock %}
+
+{# ---- 主内容 ---- #}
+{% block content %}
+  {# 页面标题行 #}
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">我的书库</h1>
+      <p class="page-subtitle">
+        共 <strong>{{ pagination.total if pagination else books|length }}</strong> 本书籍
+        {% if current_filters and current_filters.shelf %}
+          &mdash; 状态：{{ current_filters.shelf }}
+        {% endif %}
+        {% if current_filters and current_filters.tag %}
+          &mdash; 标签：{{ current_filters.tag }}
+        {% endif %}
+        {% if current_filters and current_filters.series %}
+          &mdash; 系列：{{ current_filters.series }}
+        {% endif %}
+      </p>
+    </div>
+  </div>
+
+  {# ── 分组显示条件 ── #}
+  {# 仅在"未选中分组 + 无其他筛选条件"时展示分组结构 #}
+  {% set is_folder_view = current_filters.folder and current_filters.folder != '' %}
+  {% set has_other_filter = current_filters.search or current_filters.tag or current_filters.shelf or current_filters.word_count_range or current_filters.author or current_filters.series %}
+  {% set show_groups = not is_folder_view and not has_other_filter and all_folders %}
+
+  {# 书籍列表 #}
+  {% if books or show_groups %}
+    {% if current_filters.view == 'list' %}
+      {# ---- 列表视图 ---- #}
+      {% if is_folder_view %}
+      {# 分组内视图：面包屑导航 + 该分组的书籍 #}
+      <div class="list-breadcrumb">
+        <a href="{{ url_for('main.index', view='list') }}" class="list-breadcrumb-back">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="19" y1="12" x2="5" y2="12"></line>
+            <polyline points="12 19 5 12 12 5"></polyline>
+          </svg>
+          返回全部
+        </a>
+        <span class="list-breadcrumb-sep">/</span>
+        <span class="list-breadcrumb-current">{{ current_filters.folder }}</span>
+      </div>
+      {% elif show_groups %}
+      {# 顶层视图：分组列表（点击进入分组内部） #}
+      <div class="book-list-table-wrap">
+        <table class="book-list-table">
+          <thead>
+            <tr>
+              <th>分组</th>
+              <th>书籍数量</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for f in all_folders %}
+            <tr class="list-group-header" onclick="window.location='{{ update_filter(folder=f.name, view='list') }}'" style="cursor:pointer;">
+              <td class="col-title">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px;vertical-align:middle;color:var(--primary);" aria-hidden="true">
+                  <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+                </svg>
+                <span style="font-weight:600;">{{ f.name }}</span>
+              </td>
+              <td class="col-author"><span class="folder-count-list" data-folder-id="{{ f.id }}">—</span></td>
+              <td style="text-align:right;color:var(--muted-foreground);font-size:0.78rem;">浏览 &rarr;</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+      {# 书籍行 #}
+      {% if books %}
+      <div class="book-list-table-wrap">
+        <table class="book-list-table">
+          <thead>
+            <tr>
+              <th>书名</th>
+              <th>作者</th>
+              <th>评分</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for book in books %}
+            {% if is_folder_view or not book.folders or has_other_filter %}
+            <tr>
+              <td class="col-title">
+                <a href="{{ url_for('main.book_detail', book_id=book.id) }}">{{ book.title }}</a>
+              </td>
+              <td class="col-author">{{ book.author_sort or '' }}</td>
+              <td class="col-rating" aria-label="评分 {{ '%.1f'|format(book.rating) if book.rating else 0 }} 分">
+                {% if book.rating and book.rating > 0 %}
+                  {% set rv = book.rating|float %}
+                  {% set full_s = (rv / 2)|int %}
+                  {% set half_s = (rv % 2) >= 1 %}
+                  {% for i in range(5) %}
+                    {% if i < full_s %}&#9733;{% elif i == full_s and half_s %}<span class="star-half">&#9733;</span>{% else %}<span class="star-empty">&#9733;</span>{% endif %}
+                  {% endfor %}
+                {% else %}
+                  <span style="color: var(--text-muted); font-size: 0.8rem;">—</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% endif %}
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+    {% else %}
+      {# ---- 网格视图（默认） ---- #}
+      <div class="book-grid" role="list" aria-label="书籍列表">
+        {% if show_groups %}
+          {% for f in all_folders %}
+            {% include "components/group_card.html" %}
+          {% endfor %}
+        {% endif %}
+        {% for book in books %}
+          {% if is_folder_view or not book.folders or has_other_filter %}
+            {{ book_card(book) }}
+          {% endif %}
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    {# ---- 分页 ---- #}
+    {% if pagination and pagination.total_pages > 1 %}
+    <nav class="pagination" aria-label="分页导航">
+      {% if pagination.page > 1 %}
+        <a href="{{ paginate_url(pagination.page - 1) }}" class="pagination-btn" aria-label="上一页">&laquo; 上一页</a>
+      {% else %}
+        <span class="pagination-btn disabled" aria-disabled="true">&laquo; 上一页</span>
+      {% endif %}
+
+      {% set max_show = 7 %}
+      {% set half = (max_show // 2)|int %}
+      {% set start = [1, pagination.page - half]|max %}
+      {% set end = [pagination.total_pages, start + max_show - 1]|min %}
+      {% set start = [1, end - max_show + 1]|max %}
+
+      {% if start > 1 %}
+        <a href="{{ paginate_url(1) }}" class="pagination-btn">1</a>
+        {% if start > 2 %}
+          <span class="pagination-info">...</span>
+        {% endif %}
+      {% endif %}
+
+      {% for p in range(start, end + 1) %}
+        <a href="{{ paginate_url(p) }}" class="pagination-btn {% if p == pagination.page %}active{% endif %}"
+           {% if p == pagination.page %}aria-current="page"{% endif %}>{{ p }}</a>
+      {% endfor %}
+
+      {% if end < pagination.total_pages %}
+        {% if end < pagination.total_pages - 1 %}
+          <span class="pagination-info">...</span>
+        {% endif %}
+        <a href="{{ paginate_url(pagination.total_pages) }}" class="pagination-btn">{{ pagination.total_pages }}</a>
+      {% endif %}
+
+      {% if pagination.page < pagination.total_pages %}
+        <a href="{{ paginate_url(pagination.page + 1) }}" class="pagination-btn" aria-label="下一页">下一页 &raquo;</a>
+      {% else %}
+        <span class="pagination-btn disabled" aria-disabled="true">下一页 &raquo;</span>
+      {% endif %}
+    </nav>
+    {% endif %}
+
+  {% else %}
+    {# ---- 空状态 ---- #}
+    <div class="empty-state">
+      <div class="empty-state-icon" aria-hidden="true">
+        <svg width="72" height="72" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+          <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+          <path d="M12 6v7"></path>
+          <path d="M15 9l-3-3-3 3"></path>
+        </svg>
+      </div>
+      <h2 class="empty-state-title">还没有书籍</h2>
+      <p class="empty-state-text">您的书库是空的，上传第一本书开始建立您的个人数字图书馆吧！</p>
+      <a href="{{ url_for('main.upload_page') }}" class="btn btn-primary btn-pill">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="12" y1="5" x2="12" y2="19"></line>
+          <line x1="5" y1="12" x2="19" y2="12"></line>
+        </svg>
+        去上传第一本吧！
+      </a>
+    </div>
+  {% endif %}
+
+  {# 分组快捷弹窗（所有卡片共用） #}
+  <div class="group-popup" id="group-popup">
+    <div class="group-popup-header">移动到分组</div>
+    <div class="group-popup-list" id="group-popup-list">
+      <button class="group-popup-item" data-folder-id="">— 未分类 —</button>
+    </div>
+    <div class="group-popup-footer">
+      <a href="{{ url_for('folders.folder_page') }}" class="group-popup-manage">管理分组 →</a>
+    </div>
+  </div>
+  <div class="group-popup-backdrop" id="group-popup-backdrop" onclick="closeGroupMenu()"></div>
+
+  {# 分组书籍弹窗 — 卡片网格展示 #}
+  <div class="modal-overlay" id="group-books-modal" role="dialog" aria-modal="true">
+    <div class="modal" style="max-width: 720px; max-height: 80vh;">
+      <div class="modal-header">
+        <h2 class="modal-title" id="group-books-title">分组书籍</h2>
+        <button class="modal-close" onclick="closeGroupBooksModal()" aria-label="关闭">&times;</button>
+      </div>
+      <div class="modal-body" style="padding: var(--space-md);">
+        <div class="book-grid" id="group-books-grid" style="max-height: 55vh; overflow-y: auto; padding: 2px;" role="list" aria-label="分组书籍列表">
+        </div>
+      </div>
+    </div>
+  </div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/common/url-params.js') }}"></script>
+<script>
+(function() {
+  'use strict';
+  var sidebar = document.querySelector('.app-sidebar');
+  var toggleBtn = document.getElementById('sidebar-toggle');
+  var backdrop = document.getElementById('sidebar-backdrop');
+  if (!sidebar || !toggleBtn) return;
+
+  var KEY = 'sidebar_collapsed';
+  var NARROW = 640;  // 低于此宽度：空间不够，自动折叠 + overlay 模式展开
+
+  function isNarrow() { return window.innerWidth <= NARROW; }
+
+  // ── 折叠 ──
+  function collapse() {
+    sidebar.classList.add('collapsed');
+    sidebar.classList.remove('expanded');
+    hideBackdrop();
+    if (isNarrow()) localStorage.setItem(KEY, '1');  // 窄屏记偏好
+  }
+
+  // ── 展开 ──
+  function expand() {
+    sidebar.classList.remove('collapsed');
+    sidebar.classList.remove('expanded');
+    hideBackdrop();
+    if (isNarrow()) {
+      // 窄屏：overlay 覆盖模式
+      sidebar.classList.add('expanded');
+      showBackdrop();
+    }
+    if (isNarrow()) localStorage.setItem(KEY, '0');
+  }
+
+  // ── 遮罩 ──
+  function showBackdrop() { if (backdrop) backdrop.classList.add('visible'); }
+  function hideBackdrop() { if (backdrop) backdrop.classList.remove('visible'); }
+
+  // ── 按钮图标 ──
+  function updateToggleIcon() {
+    var collapsed = sidebar.classList.contains('collapsed');
+    var svg = toggleBtn.querySelector('svg');
+    var text = toggleBtn.querySelector('.sidebar-toggle-text');
+    if (collapsed) {
+      svg.innerHTML = '<rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><polyline points="13 9 17 12 13 15"></polyline>';
+      if (text) text.textContent = '';
+      toggleBtn.setAttribute('aria-label', '展开侧边栏');
+      toggleBtn.setAttribute('title', '展开侧边栏');
+    } else {
+      svg.innerHTML = '<rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="9" y1="3" x2="9" y2="21"></line>';
+      if (text) text.textContent = isNarrow() ? '关闭侧边栏' : '折叠侧边栏';
+      toggleBtn.setAttribute('aria-label', '折叠侧边栏');
+      toggleBtn.setAttribute('title', '折叠侧边栏');
+    }
+  }
+
+  // ── 事件 ──
+  toggleBtn.addEventListener('click', function() {
+    if (sidebar.classList.contains('collapsed')) {
+      expand();
+    } else {
+      collapse();
+    }
+    updateToggleIcon();
+  });
+
+  if (backdrop) {
+    backdrop.addEventListener('click', function() {
+      collapse();
+      updateToggleIcon();
+    });
+  }
+
+  // 窗口尺寸变化：窄→宽 清除 overlay；宽→窄 自动折叠
+  var resizeTimer;
+  window.addEventListener('resize', function() {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(function() {
+      if (isNarrow()) {
+        // 变窄了：自动折叠 + 清除 overlay 尾部
+        sidebar.classList.remove('expanded');
+        hideBackdrop();
+        if (!sidebar.classList.contains('collapsed')) {
+          sidebar.classList.add('collapsed');
+        }
+        updateToggleIcon();
+      } else {
+        // 变宽了：清除 overlay，默认展开（无视偏好）
+        sidebar.classList.remove('expanded', 'collapsed');
+        hideBackdrop();
+        updateToggleIcon();
+      }
+    }, 150);
+  });
+
+  // ── 初始化：宽屏默认展开，窄屏默认折叠 ──
+  function init() {
+    if (isNarrow()) {
+      // 窄屏：恢复用户偏好，默认折叠
+      if (localStorage.getItem(KEY) !== '0') {
+        sidebar.classList.add('collapsed');
+      }
+    } else {
+      // 宽屏：始终展开
+      sidebar.classList.remove('collapsed', 'expanded');
+      hideBackdrop();
+    }
+    updateToggleIcon();
+  }
+
+  init();
+})();
+
+// ── 分组卡片数量加载 ──
+ (function() {
+   fetch('/folders/api/groups')
+     .then(function(r) { return r.json(); })
+     .then(function(groups) {
+       groups.forEach(function(g) {
+         var el = document.getElementById('group-count-' + g.id);
+         if (el) el.textContent = g.book_count + ' 本书';
+         // 侧边栏标签数量
+         var fc = document.getElementById('folder-count-' + g.id);
+         if (fc && g.book_count) fc.textContent = g.book_count;
+       });
+       // 列表视图分组表格中的数量
+       document.querySelectorAll('.folder-count-list').forEach(function(span) {
+         var fid = parseInt(span.getAttribute('data-folder-id'));
+         var group = groups.find(function(x) { return x.id === fid; });
+         if (group) span.textContent = group.book_count + ' 本';
+       });
+     });
+ })();
+
+// ── 分组快捷菜单 ──
+var currentGroupBookId = null;
+
+function openGroupMenu(bookId) {
+  currentGroupBookId = bookId;
+  var popup = document.getElementById('group-popup');
+  var backdrop = document.getElementById('group-popup-backdrop');
+  var list = document.getElementById('group-popup-list');
+
+  // 加载分组列表
+  fetch('/folders/api/groups')
+    .then(function(r) { return r.json(); })
+    .then(function(groups) {
+      var html = '<button type="button" class="group-popup-item" data-folder-id="">— 未分类 —</button>';
+      groups.forEach(function(g) {
+        html += '<button type="button" class="group-popup-item" data-folder-id="' + g.id + '">' + g.name + '</button>';
+      });
+      list.innerHTML = html;
+
+      // 绑定点击事件
+      list.querySelectorAll('.group-popup-item').forEach(function(btn) {
+        btn.addEventListener('click', function(e) {
+          e.preventDefault();
+          assignGroup(btn.getAttribute('data-folder-id'));
+        });
+      });
+
+      // 定位弹窗在按钮附近
+      var btn = document.querySelector('.book-card[data-book-id="' + bookId + '"] .book-card-menu-btn');
+      if (btn) {
+        var rect = btn.getBoundingClientRect();
+        popup.style.top = (rect.top - 8) + 'px';
+        popup.style.left = (rect.right - 160) + 'px';
+      }
+
+      popup.classList.add('open');
+      backdrop.classList.add('visible');
+    });
+}
+
+function closeGroupMenu() {
+  document.getElementById('group-popup').classList.remove('open');
+  document.getElementById('group-popup-backdrop').classList.remove('visible');
+  currentGroupBookId = null;
+}
+
+function assignGroup(folderId) {
+  if (!currentGroupBookId) return;
+  fetch('/folders/api/assign', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ book_id: currentGroupBookId, folder_id: folderId === '' ? null : parseInt(folderId) })
+  }).then(function(resp) {
+    return resp.json();
+  }).then(function(data) {
+    if (data.ok) {
+      closeGroupMenu();
+      location.reload();
+    }
+  }).catch(function(err) {
+    console.error('分组失败:', err);
+    closeGroupMenu();
+  });
+}
+
+// ── 分组卡片 → 弹窗查看书籍（卡片网格）──
+function openGroupBooksModal(folderId) {
+  var overlay = document.getElementById('group-books-modal');
+  var grid = document.getElementById('group-books-grid');
+  var title = document.getElementById('group-books-title');
+
+  grid.innerHTML = '<div style="text-align:center;padding:var(--space-2xl);color:var(--muted-foreground);">加载中...</div>';
+  title.textContent = '加载中...';
+  overlay.classList.add('open');
+
+  fetch('/folders/api/' + folderId + '/books')
+    .then(function(r) { return r.json(); })
+    .then(function(books) {
+      if (!books.length) {
+        grid.innerHTML = '<div style="text-align:center;padding:var(--space-2xl);color:var(--muted-foreground);">该分组暂无书籍</div>';
+        return;
+      }
+
+      var folders = [];
+      {% for f in all_folders %}
+      folders.push({id: {{ f.id }}, name: '{{ f.name|replace("'", "\\'") }}'});
+      {% endfor %}
+      var folderName = '';
+      folders.forEach(function(f) { if (f.id === folderId) folderName = f.name; });
+      title.textContent = folderName || '分组书籍';
+
+      var html = '';
+      books.forEach(function(b) {
+        var authorName = b.author_sort || '未知作者';
+        var ratingBadge = '';
+        if (b.rating && b.rating > 0) {
+          ratingBadge = '<div class="book-card-cover-rating" aria-label="评分 ' + b.rating + ' 分"><span class="cover-rating-num">' + b.rating.toFixed(1) + '</span></div>';
+        }
+
+        // 字数格式化
+        var wordStr = b.word_count >= 10000 ? (b.word_count / 10000).toFixed(1) + '万字' : b.word_count + '字';
+
+        // 格式徽章
+        var badgesHtml = '';
+        if (b.formats && b.formats.length) {
+          badgesHtml = '<div class="book-card-badges">';
+          b.formats.forEach(function(fmt) {
+            badgesHtml += '<span class="badge badge-' + fmt.toLowerCase() + '">' + fmt + '</span>';
+          });
+          badgesHtml += '</div>';
+        }
+
+        html += '<div class="book-card" role="article" aria-label="' + b.title + ' — ' + authorName + '">' +
+          '<a href="/book/' + b.id + '" class="book-card-link" aria-hidden="true" tabindex="-1">' +
+          '<div class="book-card-cover">' +
+          (b.cover_url
+            ? '<img src="' + b.cover_url + '" alt="' + b.title + ' 封面" loading="lazy">'
+            : '<div class="book-card-placeholder" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></div>') +
+          badgesHtml +
+          ratingBadge +
+          '</div></a>' +
+          '<div class="book-card-info">' +
+          '<div class="book-card-title"><a href="/book/' + b.id + '">' + b.title + '</a></div>' +
+          '<div class="book-card-author" title="' + authorName + '">' + authorName + '</div>' +
+          '<div class="book-card-stats"><span>' + b.chapter_count + '章</span><span class="stats-sep">&middot;</span><span>' + wordStr + '</span></div>' +
+          '</div></div>';
+      });
+      grid.innerHTML = html;
+    })
+    .catch(function() {
+      grid.innerHTML = '<div style="text-align:center;padding:var(--space-2xl);color:var(--destructive);">加载失败</div>';
+    });
+}
+
+function closeGroupBooksModal() {
+  document.getElementById('group-books-modal').classList.remove('open');
+}
+
+// ── 分组卡片的三点菜单 → 复用分组弹窗（定位到该分组卡片） ──
+function openGroupMenuForCard(folderId) {
+  // 找到该分组的第一本书的 bookId 用于定位，或者直接定位到分组卡片
+  var card = document.querySelector('.group-card[data-folder-id="' + folderId + '"]');
+  if (!card) return;
+  var btn = card.querySelector('.book-card-menu-btn');
+  if (!btn) return;
+
+  var list = document.getElementById('group-popup-list');
+  var popup = document.getElementById('group-popup');
+  var backdrop = document.getElementById('group-popup-backdrop');
+
+  // 加载分组列表
+  fetch('/folders/api/groups')
+    .then(function(r) { return r.json(); })
+    .then(function(groups) {
+      var html = '<button type="button" class="group-popup-item" data-folder-id="">— 未分类 —</button>';
+      groups.forEach(function(g) {
+        html += '<button type="button" class="group-popup-item" data-folder-id="' + g.id + '"' + (g.id === folderId ? ' style="font-weight:600;color:var(--primary)"' : '') + '>' + g.name + '</button>';
+      });
+      list.innerHTML = html;
+
+      list.querySelectorAll('.group-popup-item').forEach(function(item) {
+        item.addEventListener('click', function(e) {
+          e.preventDefault();
+          var fid = item.getAttribute('data-folder-id');
+          if (fid === '') {
+            // 从该分组中移除所有书籍 - 需要逐个移除
+            // 简化处理：打开分组弹窗让用户手动操作
+            closeGroupMenu();
+            return;
+          }
+          closeGroupMenu();
+          location.href = '/?folder=' + encodeURIComponent(item.textContent.trim());
+        });
+      });
+
+      var rect = btn.getBoundingClientRect();
+      popup.style.top = (rect.top - 8) + 'px';
+      popup.style.left = (rect.right - 160) + 'px';
+      popup.classList.add('open');
+      backdrop.classList.add('visible');
+    });
+}
+</script>
+{% endblock %}

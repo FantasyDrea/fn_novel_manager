@@ -1,0 +1,41 @@
+{# ==========================================================================
+   chapter_nav.html — 可复用的章节目录导航组件
+
+   使用变量:
+     - chapters: 章节列表，每章含：
+       index_num, title, word_count
+     - book_id: 当前书籍 ID
+     - current_index: 当前阅读的章节索引（可选，默认 0）
+     - book_pubdate: 书籍的出版/完结时间（可选，用于显示更新时间列）
+     - is_publication: 是否为出版物（有出版社 ≈ 是，否则为网络小说）
+   ========================================================================== #}
+{% macro chapter_nav(chapters, book_id, current_index=0, book_pubdate='', is_publication=False) %}
+<nav class="table-container" aria-label="章节目录">
+  <div class="table-header">
+    <span class="table-header-title">章节目录</span>
+    <span class="text-muted" style="font-size: 0.82rem;">共 {{ chapters|length }} 章</span>
+  </div>
+  <table class="table">
+    <thead>
+      <tr>
+        <th class="col-num" scope="col">#</th>
+        <th class="col-title" scope="col">章节标题</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for ch in chapters %}
+      <tr class="chapter-row {% if ch.index_num == current_index %}current{% endif %}"
+          onclick="window.location.href='{{ url_for('reader.read_book', book_id=book_id, chapter=ch.index_num) }}'"
+          role="link" tabindex="0"
+          aria-label="第 {{ ch.index_num }} 章: {{ ch.title }}"
+          onkeydown="if(event.key==='Enter'){window.location.href='{{ url_for('reader.read_book', book_id=book_id, chapter=ch.index_num) }}'}">
+        <td class="col-num">{{ ch.index_num }}</td>
+        <td class="col-title">
+          <a href="{{ url_for('reader.read_book', book_id=book_id, chapter=ch.index_num) }}">{{ ch.title }}</a>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</nav>
+{% endmacro %}

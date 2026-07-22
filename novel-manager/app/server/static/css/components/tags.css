@@ -1,0 +1,104 @@
+/* ==========================================================================
+   components/tags.css — 标签 / 徽章样式
+   ========================================================================== */
+
+/* ---- 筛选区域 ---- */
+.filter-section {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-lg);
+  margin-bottom: var(--space-md);
+  padding: var(--space-md);
+  background: var(--card);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border);
+}
+
+/* ---- 筛选组 ---- */
+.filter-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+.filter-group-title {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.filter-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+/* ---- 标签 Pill（可点击） ---- */
+.tag {
+  display: inline-block;
+  padding: 2px 10px;
+  font-size: 12px;
+  border-radius: var(--radius-tag);
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--muted-foreground);
+  cursor: pointer;
+  transition: background var(--transition-fast), border-color var(--transition-fast),
+    color var(--transition-fast);
+  white-space: nowrap;
+  user-select: none;
+  font-weight: 500;
+}
+.tag:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--accent);
+}
+.tag.active {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border-color: var(--primary);
+}
+.tag .tag-count {
+  margin-left: 4px;
+  opacity: 0.7;
+  font-size: 11px;
+}
+
+/* ---- 静态标签（不可点击） ---- */
+.tag-static {
+  display: inline-block;
+  padding: 2px 10px;
+  font-size: 12px;
+  border-radius: var(--radius-tag);
+  background: var(--accent);
+  color: var(--accent-foreground);
+  margin: 2px;
+}
+
+/* ---- 格式徽章 ---- */
+.badge {
+  display: inline-block;
+  padding: 2px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: var(--radius-tag);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.badge-epub {
+  background: #e0edff;
+  color: #0052cc;
+}
+.badge-txt {
+  background: #dcfce7;
+  color: #15803d;
+}
+.badge-mobi {
+  background: #f3e8ff;
+  color: #7c3aed;
+}
+.badge-pdf {
+  background: var(--destructive-light);
+  color: var(--destructive);
+}

@@ -1,0 +1,102 @@
+/* ==========================================================================
+   states/alerts.css — 提示消息（Alert）
+   ========================================================================== */
+
+/* ---- Alert 容器 ---- */
+.alert {
+  padding: var(--space-md);
+  border-radius: var(--radius-card);
+  font-size: 0.9rem;
+  margin-bottom: var(--space-md);
+  border: 1px solid transparent;
+}
+
+/* ---- 信息提示 ---- */
+.alert-info {
+  background: var(--accent);
+  color: var(--accent-foreground);
+  border-color: rgba(0, 101, 253, 0.15);
+}
+
+/* ---- 成功提示 ---- */
+.alert-success {
+  background: var(--success-light);
+  color: var(--success);
+  border-color: rgba(22, 163, 74, 0.15);
+}
+
+/* ---- 警告提示 ---- */
+.alert-warning {
+  background: var(--warning-light);
+  color: var(--warning);
+  border-color: rgba(202, 138, 4, 0.15);
+}
+
+/* ---- 错误提示 ---- */
+.alert-error {
+  background: var(--destructive-light);
+  color: var(--destructive);
+  border-color: rgba(239, 68, 68, 0.15);
+}
+
+/* ==========================================================================
+   Toast 悬浮通知
+   ========================================================================== */
+
+.toast-container {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.toast {
+  pointer-events: auto;
+  padding: 10px 20px;
+  border-radius: var(--radius-md);
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: #fff;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+  animation: toast-slide-in 0.3s ease, toast-fade-out 0.3s ease 3s forwards;
+  max-width: 360px;
+  word-break: break-word;
+}
+
+.toast-success {
+  background: var(--success);
+}
+
+.toast-error {
+  background: var(--destructive);
+}
+
+.toast-message {
+  background: var(--primary);
+}
+
+@keyframes toast-slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(40px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes toast-fade-out {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(40px);
+  }
+}

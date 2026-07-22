@@ -1,0 +1,348 @@
+{# ==========================================================================
+   tags.html — 标签管理页面
+   豆包风格：简洁的标签 CRUD + 合并功能
+   ========================================================================== #}
+{% extends "base.html" %}
+
+{% block title %}标签管理 - 书籍小说管理器{% endblock %}
+
+{# ---- 侧边栏 ---- #}
+{% block sidebar %}
+  <div class="sidebar-section">
+    <a href="{{ url_for('main.index') }}" class="btn btn-secondary btn-pill" style="display: flex; width: 100%; justify-content: center;">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="19" y1="12" x2="5" y2="12"></line>
+        <polyline points="12 19 5 12 12 5"></polyline>
+      </svg>
+      返回书库
+    </a>
+  </div>
+
+  <div class="sidebar-section">
+    <div class="sidebar-section-title">管理工具</div>
+    <div style="font-size: 0.8rem; color: var(--muted-foreground); line-height: 1.6; padding: var(--space-xs) 0;">
+      <p>在此页面可以：</p>
+      <ul style="padding-left: var(--space-md); margin: var(--space-xs) 0;">
+        <li>创建新标签</li>
+        <li>重命名标签</li>
+        <li>删除空标签</li>
+        <li>合并两个标签</li>
+      </ul>
+      <p style="margin-top: var(--space-sm);">合并标签后，所有原标签的书籍将转移到目标标签，原标签会被删除。</p>
+    </div>
+  </div>
+
+  <div class="sidebar-section">
+    <a href="{{ url_for('shelves.shelf_page') }}" class="sidebar-manage-link">管理状态 →</a>
+  </div>
+{% endblock %}
+
+{# ---- 主内容 ---- #}
+{% block content %}
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">标签管理</h1>
+      <p class="page-subtitle">
+        共 <strong>{{ all_tags|length if all_tags else 0 }}</strong> 个标签
+      </p>
+    </div>
+  </div>
+
+  {# ── flash消息 ── #}
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <div class="alerts-container" style="margin-bottom: var(--space-md);">
+        {% for category, message in messages %}
+          <div class="alert alert-{{ category or 'info' }}" role="alert">
+            {{ message }}
+            <button type="button" class="alert-close" onclick="this.parentElement.remove()" aria-label="关闭">&times;</button>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+
+  {# ── 新建标签 ---- #}
+  <div class="toolbar" style="margin-bottom: var(--space-lg);">
+    <form id="create-tag-form" class="form-inline" style="display: flex; gap: var(--space-sm); align-items: center;" onsubmit="return createTag(event)">
+      <label for="new-tag-name" class="sr-only">新标签名称</label>
+      <input type="text" id="new-tag-name" name="name" placeholder="输入新标签名称..."
+             required maxlength="100" class="form-input" style="flex: 1; max-width: 320px;">
+      <button type="submit" class="btn btn-primary btn-pill">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="12" y1="5" x2="12" y2="19"></line>
+          <line x1="5" y1="12" x2="19" y2="12"></line>
+        </svg>
+        新建标签
+      </button>
+    </form>
+    <div id="create-error" class="form-error" style="display: none; margin-top: var(--space-xs);"></div>
+  </div>
+
+  {# ── 合并标签区域 ---- #}
+  <div class="merge-section" style="margin-bottom: var(--space-lg); padding: var(--space-md); background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-md);">
+    <div class="sidebar-section-title" style="margin-bottom: var(--space-sm);">合并标签</div>
+    <p style="font-size: 0.82rem; color: var(--muted-foreground); margin-bottom: var(--space-sm);">
+      选择一个源标签和一个目标标签，源标签中的所有书籍将移动到目标标签，源标签将被删除。
+    </p>
+    <div id="merge-area" style="display: flex; gap: var(--space-sm); align-items: center; flex-wrap: wrap;">
+      <span style="font-size: 0.8rem; white-space: nowrap;">将</span>
+      <select id="merge-source-tag" class="sidebar-select" style="max-width: 180px;" aria-label="源标签（将被合并并删除）">
+        <option value="">— 选择源标签 —</option>
+        {% for tag in all_tags or [] %}
+        <option value="{{ tag.id }}">{{ tag.name }} ({{ tag.book_count if tag.book_count is not none else 0 }})</option>
+        {% endfor %}
+      </select>
+      <span style="font-size: 0.8rem; white-space: nowrap;">合并到</span>
+      <select id="merge-target-tag" class="sidebar-select" style="max-width: 180px;" aria-label="目标标签（保留）">
+        <option value="">— 选择目标标签 —</option>
+        {% for tag in all_tags or [] %}
+        <option value="{{ tag.id }}">{{ tag.name }} ({{ tag.book_count if tag.book_count is not none else 0 }})</option>
+        {% endfor %}
+      </select>
+      <button class="btn btn-primary btn-pill btn-sm" onclick="mergeTags()" title="合并标签">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M8 6h13"></path>
+          <path d="M8 12h13"></path>
+          <path d="M8 18h13"></path>
+          <path d="M3 6h.01"></path>
+          <path d="M3 12h.01"></path>
+          <path d="M3 18h.01"></path>
+        </svg>
+        合并
+      </button>
+    </div>
+    <div id="merge-error" class="form-error" style="display: none; margin-top: var(--space-xs);"></div>
+    <div id="merge-success" class="form-success" style="display: none; margin-top: var(--space-xs); color: var(--success);"></div>
+  </div>
+
+  {# ── 标签列表 ---- #}
+  <div class="book-list-table-wrap">
+    <table class="book-list-table">
+      <thead>
+        <tr>
+          <th style="width: 45%;">标签名称</th>
+          <th style="width: 15%;">书籍数量</th>
+          <th style="width: 40%;">操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% if all_tags %}
+          {% for tag in all_tags %}
+          <tr data-tag-id="{{ tag.id }}">
+            {# 标签名称 — 支持行内编辑 #}
+            <td class="col-title">
+              <span class="tag-name-display" data-tag-id="{{ tag.id }}">
+                <span class="badge" style="background: var(--primary); color: #fff; font-size: 0.8rem; padding: 2px 10px;">{{ tag.name }}</span>
+              </span>
+              <span class="tag-name-edit" data-tag-id="{{ tag.id }}" style="display: none;">
+                <input type="text" class="form-input tag-rename-input" value="{{ tag.name }}"
+                       maxlength="100" style="max-width: 200px;"
+                       data-original="{{ tag.name }}" data-tag-id="{{ tag.id }}">
+                <button class="btn btn-sm btn-primary" onclick="confirmTagRename(event, {{ tag.id }})" title="确认重命名">&#10003;</button>
+                <button class="btn btn-sm btn-secondary" onclick="cancelTagRename(event, {{ tag.id }})" title="取消">&#10007;</button>
+              </span>
+            </td>
+            {# 书籍数量 #}
+            <td class="col-author">{{ tag.book_count if tag.book_count is not none else 0 }}</td>
+            {# 操作按钮 #}
+            <td class="col-formats">
+              <div style="display: flex; gap: 6px; align-items: center;">
+                <button class="btn btn-sm btn-secondary" onclick="startTagRename(event, {{ tag.id }})" title="重命名标签">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+                    <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+                  </svg>
+                  重命名
+                </button>
+                <button class="btn btn-sm btn-danger" onclick="deleteTag(event, {{ tag.id }}, '{{ tag.name|replace("'", "\\'") }}', {{ tag.book_count if tag.book_count is not none else 0 }})" title="删除标签">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="3 6 5 6 21 6"></polyline>
+                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                  </svg>
+                  删除
+                </button>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        {% else %}
+          <tr>
+            <td colspan="3">
+              <div class="empty-state" style="padding: var(--space-2xl) var(--space-md);">
+                <div class="empty-state-icon" aria-hidden="true">
+                  <svg width="72" height="72" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
+                    <line x1="7" y1="7" x2="7.01" y2="7"></line>
+                  </svg>
+                </div>
+                <h2 class="empty-state-title">还没有标签</h2>
+                <p class="empty-state-text">创建一些标签来为您的书籍分类吧！</p>
+              </div>
+            </td>
+          </tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  // ── CSRF Token 辅助函数 ──
+  function getCsrfToken() {
+    const meta = document.querySelector('meta[name="csrf-token"]');
+    return meta ? meta.content : '';
+  }
+
+  // Ajax 请求通用封装
+  async function apiRequest(url, method, data) {
+    const headers = { 'Content-Type': 'application/json' };
+    const csrf = getCsrfToken();
+    if (csrf) { headers['X-CSRFToken'] = csrf; }
+    const resp = await fetch(url, {
+      method: method,
+      headers: headers,
+      body: data ? JSON.stringify(data) : undefined,
+    });
+    const result = await resp.json();
+    if (!resp.ok) {
+      throw new Error(result.error || result.message || '操作失败');
+    }
+    return result;
+  }
+
+  // ── 创建标签 ──
+  async function createTag(event) {
+    event.preventDefault();
+    const input = document.getElementById('new-tag-name');
+    const errorEl = document.getElementById('create-error');
+    const name = input.value.trim();
+    if (!name) { return false; }
+
+    try {
+      await apiRequest('{{ url_for("tags.api_create_tag") }}', 'POST', { name: name });
+      window.location.reload();
+    } catch (e) {
+      errorEl.textContent = e.message;
+      errorEl.style.display = 'block';
+    }
+    return false;
+  }
+
+  // ── 行内编辑标签 ──
+  function startTagRename(event, tagId) {
+    event.preventDefault();
+    // 先关闭所有编辑状态
+    document.querySelectorAll('.tag-name-edit').forEach(function(el) { el.style.display = 'none'; });
+    document.querySelectorAll('.tag-name-display').forEach(function(el) { el.style.display = ''; });
+    // 打开当前行的编辑状态
+    var display = document.querySelector('.tag-name-display[data-tag-id="' + tagId + '"]');
+    var edit = document.querySelector('.tag-name-edit[data-tag-id="' + tagId + '"]');
+    if (display) { display.style.display = 'none'; }
+    if (edit) {
+      edit.style.display = '';
+      var input = edit.querySelector('.tag-rename-input');
+      if (input) {
+        input.focus();
+        input.select();
+      }
+    }
+  }
+
+  function cancelTagRename(event, tagId) {
+    event.preventDefault();
+    var display = document.querySelector('.tag-name-display[data-tag-id="' + tagId + '"]');
+    var edit = document.querySelector('.tag-name-edit[data-tag-id="' + tagId + '"]');
+    if (display) { display.style.display = ''; }
+    if (edit) { edit.style.display = 'none'; }
+  }
+
+  async function confirmTagRename(event, tagId) {
+    event.preventDefault();
+    var input = document.querySelector('.tag-rename-input[data-tag-id="' + tagId + '"]');
+    if (!input) { return; }
+    var newName = input.value.trim();
+    var originalName = input.dataset.original;
+    if (!newName || newName === originalName) {
+      cancelTagRename(event, tagId);
+      return;
+    }
+
+    try {
+      await apiRequest('{{ url_for("tags.api_rename_tag", tag_id=0) }}'.replace('/0','/'+tagId), 'PUT', {
+        name: newName,
+      });
+      window.location.reload();
+    } catch (e) {
+      alert('重命名失败：' + e.message);
+      cancelTagRename(event, tagId);
+    }
+  }
+
+  // ── 删除标签 ──
+  function deleteTag(event, tagId, tagName, bookCount) {
+    event.preventDefault();
+    var warnMsg = '确定要删除标签「' + tagName + '」吗？';
+    if (bookCount > 0) {
+      warnMsg += '\n\n该标签下有 ' + bookCount + ' 本书籍，删除后书籍将不再拥有此标签。';
+    }
+    if (!confirm(warnMsg)) {
+      return;
+    }
+
+    apiRequest('{{ url_for("tags.api_delete_tag", tag_id=0) }}'.replace('/0','/'+tagId), 'DELETE')
+      .then(function() { window.location.reload(); })
+      .catch(function(e) { alert('删除失败：' + e.message); });
+  }
+
+  // ── 合并标签 ──
+  async function mergeTags() {
+    var sourceSelect = document.getElementById('merge-source-tag');
+    var targetSelect = document.getElementById('merge-target-tag');
+    var errorEl = document.getElementById('merge-error');
+    var successEl = document.getElementById('merge-success');
+    errorEl.style.display = 'none';
+    successEl.style.display = 'none';
+
+    var sourceId = sourceSelect.value;
+    var targetId = targetSelect.value;
+
+    if (!sourceId) {
+      errorEl.textContent = '请选择源标签';
+      errorEl.style.display = 'block';
+      return;
+    }
+    if (!targetId) {
+      errorEl.textContent = '请选择目标标签';
+      errorEl.style.display = 'block';
+      return;
+    }
+    if (sourceId === targetId) {
+      errorEl.textContent = '源标签和目标标签不能相同';
+      errorEl.style.display = 'block';
+      return;
+    }
+
+    var sourceName = sourceSelect.options[sourceSelect.selectedIndex].text;
+    var targetName = targetSelect.options[targetSelect.selectedIndex].text;
+
+    if (!confirm('确定要将「' + sourceName + '」合并到「' + targetName + '」吗？\n\n合并后，源标签将被删除，其下所有书籍将归入目标标签。')) {
+      return;
+    }
+
+    try {
+      var result = await apiRequest('{{ url_for("tags.api_merge_tags") }}', 'POST', {
+        source_id: parseInt(sourceId),
+        target_id: parseInt(targetId),
+      });
+      successEl.textContent = '合并成功！页面即将刷新...';
+      successEl.style.display = 'block';
+      setTimeout(function() { window.location.reload(); }, 1200);
+    } catch (e) {
+      errorEl.textContent = '合并失败：' + e.message;
+      errorEl.style.display = 'block';
+    }
+  }
+</script>
+{% endblock %}

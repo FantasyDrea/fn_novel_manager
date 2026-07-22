@@ -1,0 +1,3 @@
+#!/bin/bash
+# cmd/uninstall_init — 卸载前（应用已停止）
+exit 0

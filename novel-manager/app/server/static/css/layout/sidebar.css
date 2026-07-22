@@ -1,0 +1,280 @@
+/* ==========================================================================
+   layout/sidebar.css — 侧边栏样式（含折叠按钮 + 窄屏 overlay 模式）
+   ========================================================================== */
+
+/* ---- 侧边栏容器 ---- */
+.app-sidebar {
+  width: var(--sidebar-width);
+  flex-shrink: 0;
+  border-right: 1px solid var(--border);
+  background: var(--card);
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: var(--space-lg) var(--space-md);
+  display: flex;
+  flex-direction: column;
+  transition: width 0.25s ease, padding 0.25s ease;
+}
+
+/* ---- 折叠按钮：融入侧边栏顶部的醒目条 ---- */
+.sidebar-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 8px;
+  margin-bottom: var(--space-md);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-family: var(--font-family);
+  transition: background 0.15s ease, color 0.15s ease;
+  white-space: nowrap;
+}
+.sidebar-toggle:hover {
+  background: var(--secondary);
+  color: var(--foreground);
+}
+.sidebar-toggle:active {
+  background: var(--border);
+}
+.sidebar-toggle svg {
+  flex-shrink: 0;
+  transition: transform 0.25s ease;
+}
+.sidebar-toggle-text {
+  flex: 1;
+  text-align: left;
+}
+
+/* ---- 折叠状态 ---- */
+.app-sidebar.collapsed {
+  width: 48px;
+  padding: var(--space-md) 6px;
+}
+
+.app-sidebar.collapsed .sidebar-toggle {
+  justify-content: center;
+  padding: 6px;
+  margin-bottom: var(--space-sm);
+  width: auto;
+}
+.app-sidebar.collapsed .sidebar-toggle-text {
+  display: none;
+}
+
+.app-sidebar.collapsed .sidebar-section-title,
+.app-sidebar.collapsed .sidebar-select,
+.app-sidebar.collapsed .sidebar-tags,
+.app-sidebar.collapsed .sidebar-manage-link,
+.app-sidebar.collapsed .sidebar-view-toggle,
+.app-sidebar.collapsed .sidebar-section-header,
+.app-sidebar.collapsed .btn .sidebar-btn-text {
+  display: none;
+}
+
+/* 折叠态：上传按钮变为仅图标 */
+.app-sidebar.collapsed .btn {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 50%;
+}
+.app-sidebar.collapsed .btn svg {
+  margin: 0;
+}
+.app-sidebar.collapsed .sidebar-section {
+  margin-bottom: var(--space-xs);
+  display: flex;
+  justify-content: center;
+}
+
+/* ---- 侧边栏遮罩（窄屏 overlay 模式使用） ---- */
+.sidebar-backdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.3);
+  z-index: 890;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+.sidebar-backdrop.visible {
+  display: block;
+  opacity: 1;
+}
+
+/* ---- 侧边栏 relative 定位 ---- */
+.app-layout {
+  position: relative;
+}
+.app-sidebar {
+  position: relative;
+}
+
+/* ---- 侧边栏区块 ---- */
+.sidebar-section {
+  margin-bottom: var(--space-lg);
+}
+.sidebar-section:last-child {
+  margin-bottom: 0;
+}
+
+.sidebar-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-sm);
+}
+
+.sidebar-section-title {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: var(--space-sm);
+}
+
+/* ---- 侧边栏排序下拉 ---- */
+.sidebar-select {
+  width: 100%;
+  padding: 7px 10px;
+  font-size: 0.82rem;
+  font-family: var(--font-family);
+  color: var(--foreground);
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg width='10' height='6' viewBox='0 0 10 6' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1L5 5L9 1' stroke='%23A0AEC0' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  padding-right: 32px;
+  outline: none;
+  transition: border-color var(--transition-fast);
+}
+.sidebar-select:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px rgba(74, 144, 217, 0.12);
+}
+
+/* ---- 侧边栏标签组 ---- */
+.sidebar-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sidebar-tag {
+  display: inline-block;
+  padding: 3px 10px;
+  font-size: 0.78rem;
+  border-radius: var(--radius-btn);
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--muted-foreground);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background var(--transition-fast),
+              color var(--transition-fast),
+              border-color var(--transition-fast);
+  white-space: nowrap;
+  line-height: 1.5;
+}
+.sidebar-tag:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--primary-light-mix);
+}
+.sidebar-tag.active {
+  background: var(--primary);
+  color: #fff;
+  border-color: var(--primary);
+}
+.sidebar-tag .tag-count {
+  margin-left: 3px;
+  opacity: 0.7;
+  font-size: 0.7rem;
+}
+
+/* ---- 侧边栏视图切换 ---- */
+.sidebar-view-toggle {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.sidebar-view-btn {
+  width: 34px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: var(--card);
+  color: var(--muted-foreground);
+  cursor: pointer;
+  transition: background var(--transition-fast),
+              color var(--transition-fast);
+  padding: 0;
+}
+.sidebar-view-btn:hover {
+  background: var(--border-light);
+}
+.sidebar-view-btn.active {
+  background: var(--primary);
+  color: #fff;
+}
+.sidebar-view-btn:first-child {
+  border-right: 1px solid var(--border);
+}
+
+/* ---- 侧边栏筛选样式（main.css 原有） ---- */
+.app-sidebar .filter-group {
+  margin-bottom: var(--space-md);
+}
+.app-sidebar .filter-group:last-child {
+  margin-bottom: 0;
+}
+.app-sidebar .filter-group-title {
+  margin-bottom: var(--space-xs);
+}
+.app-sidebar .filter-tags {
+  flex-direction: column;
+  gap: 2px;
+}
+.app-sidebar .tag {
+  width: 100%;
+  text-align: left;
+}
+
+/* 侧边栏内联表单控件 */
+.app-sidebar .form-select,
+.app-sidebar select {
+  width: 100%;
+  height: 36px;
+  font-size: 0.85rem;
+}
+
+/* ---- 侧边栏管理入口链接 ---- */
+.sidebar-manage-link {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.72rem;
+  color: var(--muted-foreground);
+  text-decoration: none;
+  transition: color var(--transition-fast);
+  line-height: 1.4;
+}
+.sidebar-manage-link:hover {
+  color: var(--primary);
+  text-decoration: underline;
+}

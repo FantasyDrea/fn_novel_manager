@@ -1,0 +1,7 @@
+{
+  "defaults": {
+    "run-as": "package"
+  },
+  "username": "novel_user",
+  "groupname": "novel_group"
+}

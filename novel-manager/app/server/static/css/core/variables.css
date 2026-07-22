@@ -1,0 +1,91 @@
+/* ==========================================================================
+   core/variables.css — CSS 变量 / 豆包设计令牌（单一事实来源）
+   ========================================================================== */
+
+:root {
+  /* ---- 品牌色 ---- */
+  --background: #ffffff;
+  --foreground: #0e1115;
+  --primary: #0065fd;
+  --primary-foreground: #ffffff;
+  --primary-hover: #0056e0;
+  --primary-light: #e5e9ff;
+
+  /* ---- 次要色 ---- */
+  --secondary: #eff1f4;
+  --secondary-foreground: #333942;
+
+  /* ---- 静默色 ---- */
+  --muted: #eff1f4;
+  --muted-foreground: #7f8d9f;
+
+  /* ---- 强调色 ---- */
+  --accent: #e5e9ff;
+  --accent-foreground: #00266b;
+
+  /* ---- 边框 / 输入 ---- */
+  --border: #e7eaef;
+  --input: #e7eaef;
+  --ring: #557fff;
+
+  /* ---- 侧边栏 ---- */
+  --sidebar: #eff1f4;
+  --sidebar-foreground: #0e1115;
+  --sidebar-border: #e7eaef;
+
+  /* ---- 功能色 ---- */
+  --destructive: #ef4444;
+  --destructive-hover: #dc2626;
+  --destructive-light: #fef2f2;
+  --success: #16a34a;
+  --success-light: #f0fdf4;
+  --warning: #ca8a04;
+  --warning-light: #fefce8;
+
+  /* ---- 卡片 ---- */
+  --card: #ffffff;
+  --card-foreground: #0e1115;
+
+  /* ---- 圆角 ---- */
+  --radius-card: 14px;
+  --radius-input: 10px;
+  --radius-btn: 999px;
+  --radius-tag: 999px;
+  --radius-modal: 14px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+
+  /* ---- 排版 ---- */
+  --font-family: "Stack Sans Text", ui-sans-serif, system-ui, -apple-system,
+    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-mono: "SF Mono", "Cascadia Code", "Fira Code", "Consolas",
+    "Courier New", monospace;
+  --font-size-base: 14px;
+  --line-height: 1.4;
+
+  /* ---- 间距 ---- */
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --space-2xl: 48px;
+  --grid-gap: 14px;
+
+  /* ---- 导航栏 ---- */
+  --navbar-height: 52px;
+
+  /* ---- 侧边栏宽度 ---- */
+  --sidebar-width: 248px;
+
+  /* ---- 过渡 ---- */
+  --transition-fast: 150ms ease;
+  --transition-normal: 200ms ease;
+
+  /* ---- 派生变量（由 base.html 引入的别名） ---- */
+  --card-bg: var(--card);
+  --card-radius: var(--radius-card);
+  --radius-full: var(--radius-btn);
+  --border-light: color-mix(in srgb, var(--border) 50%, transparent);
+  --primary-light-mix: color-mix(in srgb, var(--primary) 10%, transparent);
+}

@@ -1,0 +1,24 @@
+#!/bin/bash
+# cmd/upgrade_callback — 升级后验证数据库完整性
+
+DB_PATH="${TRIM_PKGVAR}/novel_manager.db"
+LOG_FILE="${TRIM_PKGVAR}/info.log"
+
+if [ -f "${DB_PATH}" ]; then
+  echo "$(date '+%Y-%m-%d %H:%M:%S') - Running post-upgrade database integrity check..." >> "${LOG_FILE}"
+
+  # 使用 sqlite3 进行完整性检查
+  if command -v sqlite3 >/dev/null 2>&1; then
+    integrity_result=$(sqlite3 "${DB_PATH}" "PRAGMA integrity_check;" 2>&1)
+    if [ "${integrity_result}" = "ok" ]; then
+      echo "$(date '+%Y-%m-%d %H:%M:%S') - Database integrity check: PASSED" >> "${LOG_FILE}"
+    else
+      echo "$(date '+%Y-%m-%d %H:%M:%S') - WARNING: Database integrity check FAILED: ${integrity_result}" >> "${LOG_FILE}"
+      echo "Database integrity check failed. A backup was created before upgrade. See ${LOG_FILE}"
+    fi
+  else
+    echo "$(date '+%Y-%m-%d %H:%M:%S') - sqlite3 not found, skipping integrity check" >> "${LOG_FILE}"
+  fi
+fi
+
+exit 0

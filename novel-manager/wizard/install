@@ -1,0 +1,38 @@
+[
+  {
+    "stepTitle": "欢迎安装",
+    "items": [
+      {
+        "type": "tips",
+        "helpText": "欢迎使用书籍小说管理器！本应用可以帮助您管理书籍和小说，提供在线阅读和格式导出功能。"
+      }
+    ]
+  },
+  {
+    "stepTitle": "数据存放位置",
+    "items": [
+      {
+        "type": "text",
+        "field": "wizard_data_dir",
+        "label": "数据存储路径",
+        "initValue": "",
+        "helpText": "书籍文件、封面图片和数据库将存放在此目录下。留空则使用默认系统目录。建议选择有足够存储空间的路径，后续导入的书籍越多，占用空间越大。"
+      }
+    ]
+  },
+  {
+    "stepTitle": "服务端口配置",
+    "items": [
+      {
+        "type": "text",
+        "field": "wizard_port",
+        "label": "服务端口",
+        "initValue": "5000",
+        "rules": [
+          { "required": true, "message": "请输入端口号" },
+          { "pattern": "^[0-9]+$", "message": "端口号必须是数字" }
+        ]
+      }
+    ]
+  }
+]
