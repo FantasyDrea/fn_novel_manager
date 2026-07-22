@@ -12,7 +12,6 @@
 from __future__ import annotations
 
 import os
-import shutil
 import stat
 import subprocess
 import sys
@@ -57,7 +56,12 @@ def main():
             print(f"[install-hooks] 缺少钩子源文件：{src}", file=sys.stderr)
             return 1
         dst = os.path.join(hooks_dst, name)
-        shutil.copyfile(src, dst)
+        # 归一化为 LF 写入：无论工作区源文件是 CRLF 还是 LF，安装到 .git/hooks 的
+        # 钩子始终使用 LF，避免 `#!/bin/sh\r` 在 Linux/fnOS 上 “bad interpreter”。
+        with open(src, "r", encoding="utf-8", newline="") as f:
+            content = f.read().replace("\r\n", "\n").replace("\r", "\n")
+        with open(dst, "w", encoding="utf-8", newline="\n") as f:
+            f.write(content)
         mode = os.stat(dst).st_mode
         os.chmod(dst, mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
         installed.append(dst)
