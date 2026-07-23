@@ -5,6 +5,8 @@
 用途
     在「本地开发」或「fnOS 生产」环境下，快速排查启动所需的环境变量、
     数据目录、Python 依赖与端口是否就绪，并给出可读的通过/警告/失败报告。
+    另附一项只读的本地开发门禁提示：检测 git pre-commit 快速反馈钩子是否已安装
+    （可选、非阻塞；WARN 不影响退出码，亦不改变任何运行时/启动行为）。
 
 设计原则（重要）
     - 只读：本脚本不创建目录、不写入密钥、不修改任何运行脚本的行为。
@@ -28,6 +30,7 @@ import importlib
 import os
 import platform
 import socket
+import subprocess
 import sys
 from contextlib import closing
 
@@ -267,6 +270,57 @@ def _port_listening(host, port):
         return sock.connect_ex((host, port)) == 0
 
 
+def _git_hooks_dir():
+    """解析当前仓库 .git/hooks 目录（只读，兼容 worktree）；无法确定时返回 None。
+
+    复用与 scripts/install_hooks.py 相同的 `git rev-parse --git-dir` 解析方式，
+    确保 doctor 探测的钩子位置与 `make install-hooks` 实际安装位置一致。
+    非 git 仓库（如 fnOS 生产部署）或无 git 可用时返回 None（本检查随之跳过）。
+    """
+    try:
+        out = subprocess.check_output(
+            ["git", "-C", SERVER_DIR, "rev-parse", "--git-dir"],
+            stderr=subprocess.DEVNULL,
+            text=True,
+        )
+    except (subprocess.CalledProcessError, FileNotFoundError, OSError):
+        return None
+    git_dir = out.strip()
+    if not git_dir:
+        return None
+    if not os.path.isabs(git_dir):
+        git_dir = os.path.join(SERVER_DIR, git_dir)
+    return os.path.join(os.path.abspath(git_dir), "hooks")
+
+
+def check_precommit_hook(report):
+    """检测本地 pre-commit 快速反馈门禁是否已安装（只读；不安装、不改任何 git 配置）。
+
+    - 非 git 仓库或无 git 可用：INFO 跳过（CI 为权威变更接收门禁，pre-commit 仅本地可选）。
+    - git 仓库但未安装钩子：WARN，提示 `make install-hooks`（可选、非阻塞）。
+    - 已安装：OK。
+    仅产出报告行；WARN/INFO 均不影响退出码，故不改变 doctor 与 cmd/main 的启动行为。
+    """
+    hooks_dir = _git_hooks_dir()
+    if hooks_dir is None:
+        report.add(
+            INFO,
+            "pre-commit 钩子",
+            "非 git 仓库或无 git 可用（如生产部署），跳过——CI 为权威变更接收门禁",
+        )
+        return
+    if os.path.isfile(os.path.join(hooks_dir, "pre-commit")):
+        report.add(
+            OK, "pre-commit 钩子", "已安装（提交前自动 lint + 按路由跑对应测试）"
+        )
+    else:
+        report.add(
+            WARN,
+            "pre-commit 钩子",
+            "未安装（可选快速反馈）：`make install-hooks` 可启用；CI 为权威变更接收门禁",
+        )
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description="NovelManager 启动前健康检查（只读诊断，不改动运行脚本行为）",
@@ -315,6 +369,9 @@ def main(argv=None):
 
     report.section("端口")
     check_port(report, port, port_source)
+
+    report.section("开发门禁（本地快速反馈，可选）")
+    check_precommit_hook(report)
 
     report.render()
 

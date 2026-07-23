@@ -5,14 +5,17 @@
 #   make test         # 完整输出
 #   make test-fast    # 快速安静模式 (== pytest -q，即 test:fast)
 #   make test-install # 安装测试依赖
-#   make check        # 按 AGENTS.md 第五节路由，只跑“本地改动”对应的测试
+#   make lint         # ruff 全树只读审计（覆盖 utils/services/routes/models）
+#   make lint-changed # 只对“本地改动”文件跑 ruff（ratchet，与 pre-commit/CI 门禁同源）
+#   make check        # 先对改动源码跑 ratchet lint，再按第五节路由只跑对应测试
 #   make check-all    # 忽略路由，运行完整套件（等价 make test）
 #   make list-checks  # 只打印路由决策，不运行测试
-#   make install-hooks# 安装 git pre-commit 钩子（提交前按路由自动跑测试）
+#   make install-hooks# 安装 git pre-commit 钩子（提交前先 lint 改动、再按路由自动跑测试）
+#   make doctor       # 启动前只读健康检查（Python/环境变量/数据目录/依赖/端口；存在 FAIL 退出码 1）
 
 PY ?= .venv/Scripts/python.exe
 
-.PHONY: test test-fast test-install check check-all list-checks install-hooks
+.PHONY: test test-fast test-install check check-all list-checks install-hooks lint lint-changed doctor
 
 ## test: 运行完整测试套件（详细输出）
 test:
@@ -22,11 +25,26 @@ test:
 test-fast:
 	$(PY) -m pytest -q
 
-## test-install: 安装测试依赖（pytest）
+## test-install: 安装测试依赖（pytest + ruff）
 test-install:
 	$(PY) -m pip install -r requirements-dev.txt
 
-## check: 把 AGENTS.md 第五节“改动 X→跑 Y”落成执行——只跑本地改动对应的测试子集
+## lint: ruff 静态检查 + 格式检查（全树只读审计，覆盖 utils/services/routes/models）
+##       输出 file:line:col: rule；仅提供静态反馈，不改动运行时行为。当前会暴露存量债务，
+##       宜逐步偿还；提交 / CI 门禁用 ratchet（见 lint-changed），只要求改动文件干净。
+##       如需自动修复可手动运行： $(PY) -m ruff check --fix / $(PY) -m ruff format
+lint:
+	$(PY) -m ruff check utils services routes models
+	$(PY) -m ruff format --check utils services routes models
+
+## lint-changed: 只对“本地改动”里位于 utils/services/routes/models 的 .py 跑 ruff（ratchet）；
+##       与 pre-commit / CI 门禁同源（scripts/run_checks.py --lint-only）。新写 / 改动代码须干净，
+##       存量债务随触碰逐步偿还，不因历史格式差异卡死提交。
+lint-changed:
+	$(PY) scripts/run_checks.py --lint-only
+
+## check: 把 AGENTS.md 第五节“改动 X→跑 Y”落成执行——先对改动源码跑 ratchet lint（ruff），
+##        再只跑本地改动对应的测试子集
 check:
 	$(PY) scripts/run_checks.py
 
@@ -41,3 +59,8 @@ list-checks:
 ## install-hooks: 安装受版本控制的 git pre-commit 钩子到 .git/hooks/
 install-hooks:
 	$(PY) scripts/install_hooks.py
+
+## doctor: 启动前只读健康检查（Python/环境变量/数据目录/依赖/端口，输出通过/警告/失败报告；
+##         存在 FAIL 时退出码为 1，与 cmd/main start 的启动前预检为同一脚本 doctor.py）。
+doctor:
+	$(PY) doctor.py

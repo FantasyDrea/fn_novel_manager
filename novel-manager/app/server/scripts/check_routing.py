@@ -12,13 +12,15 @@
 
 映射依据（相对仓库根，见 AGENTS.md）：
 - 第五节“任务 → 检查路由”表；
-- 第四节“高风险区”（文件上传同时覆盖 test_chapter_split + test_ad_filter；
-  网关鉴权 → test_security；网关 socket 绑定 cmd/main + app/ui/config →
-  test_gateway_binding）。
+- 第四节“高风险区”（文件上传覆盖 test_chapter_split + test_ad_filter +
+  test_upload_validation——后者直接回归 _validate_upload_file 与 process_upload 的
+  python-magic MIME 闸门，并把 routes/books.py 也映射到该用例；网关鉴权 →
+  test_security；网关 socket 绑定 cmd/main + app/ui/config → test_gateway_binding）。
 
-设计原则：**保守优先**——凡是“可能影响全局”的改动（模型、路由、应用工厂、
-共享 fixture、依赖清单，或任何未单独建档的 server 端 Python 源码）一律回退到
-**完整测试套件**，宁可多跑也不漏跑。
+设计原则：**保守优先**——凡是“可能影响全局”的改动（模型、应用工厂、共享 fixture、
+依赖清单，或任何未单独建档的 server 端 Python 源码）一律回退到 **完整测试套件**，
+宁可多跑也不漏跑；仅在已建立直接回归用例的高风险区（如 routes/books.py 的上传校验）
+才映射到对应子集。
 """
 from __future__ import annotations
 
@@ -35,8 +37,16 @@ KIND_IGNORE = "ignore"       # 文档 / 图标 / 报告等，不触发任何测�
 # ── 具体文件 → 测试子集（server 相对路径为键，值为 server 相对 test 路径）──────
 # 键：相对 novel-manager/app/server/ 的路径；值：可直接交给 pytest 的 test 路径。
 SPECIFIC_ROUTES = {
-    # 文件上传高风险区（AGENTS.md 第四节 #1）：分章 + 广告清洗均随上传触发
-    "services/upload_service.py": ["tests/test_chapter_split.py", "tests/test_ad_filter.py"],
+    # 文件上传高风险区（AGENTS.md 第四节 #1）：
+    # - 分章 + 广告清洗随上传触发；
+    # - 上传校验（扩展名/大小 + python-magic 真实 MIME）由 test_upload_validation 直接回归。
+    "services/upload_service.py": [
+        "tests/test_chapter_split.py",
+        "tests/test_ad_filter.py",
+        "tests/test_upload_validation.py",
+    ],
+    # 书籍上传路由 _validate_upload_file（扩展名/大小白名单）→ 上传校验直接回归
+    "routes/books.py": ["tests/test_upload_validation.py"],
     "utils/ad_filter.py": ["tests/test_ad_filter.py"],
     # 导出（第五节）：EPUB 构建 + 导出服务共用同一套用例
     "utils/epub_builder.py": ["tests/test_epub_builder.py"],
@@ -55,6 +65,15 @@ SPECIFIC_ROUTES = {
 FPK_GATEWAY_ROUTES = {
     "cmd/main": ["tests/test_gateway_binding.py"],
     "app/ui/config": ["tests/test_gateway_binding.py"],
+}
+
+# 生命周期数据安全闸门（最高危、不可逆）：卸载删数据 / 升级备份与完整性判定。
+# 这些脚本的判定条件与环境变量名一旦回归即造成删库或恢复失灵，故由
+# test_lifecycle_guard.py 从脚本提取纯逻辑并断言（同网关绑定两端契约的做法）。
+FPK_LIFECYCLE_ROUTES = {
+    "cmd/uninstall_callback": ["tests/test_lifecycle_guard.py"],
+    "cmd/upgrade_init": ["tests/test_lifecycle_guard.py"],
+    "cmd/upgrade_callback": ["tests/test_lifecycle_guard.py"],
 }
 
 # server 端强制完整套件的非 .py 文件
@@ -173,6 +192,11 @@ def _decide_fpk(path: str, norm: str) -> Decision:
         if _suffix_match(norm, tail):
             return Decision(path, KIND_SPECIFIC, list(targets),
                             "网关绑定一致性 → tests/test_gateway_binding.py")
+    # 生命周期数据安全闸门（卸载删数据 / 升级备份与完整性判定）
+    for tail, targets in FPK_LIFECYCLE_ROUTES.items():
+        if _suffix_match(norm, tail):
+            return Decision(path, KIND_SPECIFIC, list(targets),
+                            "生命周期数据安全闸门 → tests/test_lifecycle_guard.py")
     # 其余生命周期脚本：需 appcenter-cli 全流程，无自动化测试
     if norm.startswith("cmd/") or "/cmd/" in norm:
         return Decision(path, KIND_PACKAGING, [], "生命周期脚本 → 需 appcenter-cli 安装/升级/卸载全流程")

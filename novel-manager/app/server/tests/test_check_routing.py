@@ -6,6 +6,7 @@
 从而守护“检查路由载体”本身。它们是纯断言，不运行子进程、不触碰 git。
 """
 import os
+import re
 import sys
 
 # 让 `import check_routing` 可用（scripts/ 不是包，直接加入 sys.path）
@@ -15,7 +16,16 @@ _SCRIPTS_DIR = os.path.join(_SERVER_DIR, "scripts")
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
-from check_routing import route_paths  # noqa: E402
+# AGENTS.md 位于仓库根（server 目录上溯三层：server → app → novel-manager → 仓库根）
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(_SERVER_DIR)))
+_AGENTS_MD = os.path.join(_REPO_ROOT, "AGENTS.md")
+
+from check_routing import (  # noqa: E402
+    FPK_GATEWAY_ROUTES,
+    FPK_LIFECYCLE_ROUTES,
+    SPECIFIC_ROUTES,
+    route_paths,
+)
 
 
 def _targets(*paths):
@@ -28,13 +38,25 @@ def _mode(*paths):
 
 # ── 具体映射（第五节逐行）──────────────────────────────────────────────────────
 def test_upload_service_routes_to_chapter_split_and_ad_filter():
-    # 文件上传高风险区（第四节 #1）：分章 + 广告清洗
+    # 文件上传高风险区（第四节 #1）：分章 + 广告清洗 + 上传/MIME 校验直接回归
     t = _targets("novel-manager/app/server/services/upload_service.py")
-    assert t == {"tests/test_chapter_split.py", "tests/test_ad_filter.py"}
+    assert t == {
+        "tests/test_chapter_split.py",
+        "tests/test_ad_filter.py",
+        "tests/test_upload_validation.py",
+    }
 
 
 def test_ad_filter_routes_to_ad_filter_test():
     assert _targets("novel-manager/app/server/utils/ad_filter.py") == {"tests/test_ad_filter.py"}
+
+
+def test_routes_books_routes_to_upload_validation():
+    # 第四节 #1 / 第五节：routes/books.py 的上传校验（_validate_upload_file）
+    # 已有直接回归用例，故改为映射到 test_upload_validation，而非回退全量。
+    t = "novel-manager/app/server/routes/books.py"
+    assert _targets(t) == {"tests/test_upload_validation.py"}
+    assert _mode(t) == "targeted"
 
 
 def test_epub_builder_routes_to_epub_test():
@@ -62,6 +84,26 @@ def test_ui_config_routes_to_gateway_binding_test():
     assert _targets("novel-manager/app/ui/config") == {"tests/test_gateway_binding.py"}
 
 
+# ── 生命周期数据安全闸门（卸载删数据 / 升级备份与完整性判定）──────────────────────
+def test_uninstall_callback_routes_to_lifecycle_guard():
+    assert _targets("novel-manager/cmd/uninstall_callback") == {"tests/test_lifecycle_guard.py"}
+
+
+def test_upgrade_init_routes_to_lifecycle_guard():
+    assert _targets("novel-manager/cmd/upgrade_init") == {"tests/test_lifecycle_guard.py"}
+
+
+def test_upgrade_callback_routes_to_lifecycle_guard():
+    assert _targets("novel-manager/cmd/upgrade_callback") == {"tests/test_lifecycle_guard.py"}
+
+
+def test_other_lifecycle_scripts_remain_packaging_only():
+    # 未建档的其余生命周期脚本仍回退到「需 appcenter-cli」打包提示（无自动化测试）
+    plan = route_paths(["novel-manager/cmd/install_callback"])
+    assert plan.mode == "noop"
+    assert len(plan.packaging_notes) == 1
+
+
 # ── 保守回退到完整套件 ─────────────────────────────────────────────────────────
 def test_models_change_triggers_full_suite():
     assert _mode("novel-manager/app/server/models/book.py") == "full"
@@ -69,11 +111,6 @@ def test_models_change_triggers_full_suite():
 
 def test_app_factory_change_triggers_full_suite():
     assert _mode("novel-manager/app/server/app.py") == "full"
-
-
-def test_routes_books_triggers_full_suite():
-    # 第五节：routes/books.py → pytest（完整）+ 手测
-    assert _mode("novel-manager/app/server/routes/books.py") == "full"
 
 
 def test_requirements_change_triggers_full_suite():
@@ -143,3 +180,230 @@ def test_no_changes_is_noop():
 def test_bare_server_relative_paths_supported():
     assert _targets("utils/security.py") == {"tests/test_security.py"}
     assert _mode("models/book.py") == "full"
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# AGENTS.md 第五节文档表 ↔ check_routing.py 具体路由 双向漂移守护
+# ══════════════════════════════════════════════════════════════════════════════
+# 第五节“具体路由”行（第三列标记 ✅ `make check`）与 check_routing.py 的
+# SPECIFIC_ROUTES / FPK_GATEWAY_ROUTES 是同一份映射的两种表述：文档给人看、代码被
+# make check / pre-commit / CI 执行。二者一旦不同步（改了代码没改文档，或反之），
+# 下面的用例即失败，把“文档 = 可执行事实”钉成可回归契约。
+#
+# 解析策略（纯文本、无副作用，便于用合成表格回归“漂移必失败”）：
+#   - 定位表头同时含“改动位置”“自动路由”的表格；
+#   - 仅取第三列含“make check”的行（具体路由；“回退全量 / 仅提示”行不属于两张
+#     具体路由表，跳过）；
+#   - 第一列反引号中含“/”的记号视为源码/配置路径（排除 `CHAPTER_PATTERNS` 等非路径）；
+#   - 第二列所有 `test_*.py` 记号归一为 `tests/test_*.py` 作为测试目标（第五节把附带
+#     用例写成不带 tests/ 前缀，须统一后才能与 SPECIFIC_ROUTES 对齐）。
+
+_MAKE_CHECK_MARK = "make check"
+_BACKTICK_TOKEN_RE = re.compile(r"`([^`]+)`")
+_TEST_FILE_RE = re.compile(r"test_[A-Za-z0-9_]+\.py")
+
+
+def _read_agents_md():
+    with open(_AGENTS_MD, encoding="utf-8") as f:
+        return f.read()
+
+
+def _iter_section5_rows(markdown_text):
+    """产出第五节路由表的数据行 ``(col1, col2, col3)``（跳过表头与分隔行）。"""
+    in_table = False
+    for line in markdown_text.splitlines():
+        s = line.strip()
+        if not in_table:
+            if s.startswith("|") and "改动位置" in s and "自动路由" in s:
+                in_table = True
+            continue
+        if not s.startswith("|"):
+            break  # 表格结束
+        cells = [c.strip() for c in s.strip("|").split("|")]
+        if len(cells) < 3:
+            continue
+        if set("".join(cells)) <= set("-: "):
+            continue  # 分隔行 | --- | --- | --- |
+        yield cells[0], cells[1], cells[2]
+
+
+def _doc_source_paths(col1):
+    """第一列里反引号包裹且含 ``/`` 的记号 = 源码/配置路径。"""
+    return [tok.strip() for tok in _BACKTICK_TOKEN_RE.findall(col1) if "/" in tok]
+
+
+def _doc_test_targets(col2):
+    """第二列所有 ``test_*.py`` 记号，归一为 ``tests/test_*.py``。"""
+    return {f"tests/{name}" for name in _TEST_FILE_RE.findall(col2)}
+
+
+def parse_doc_specific_routes(markdown_text):
+    """把第五节文档表解析成 ``{源码路径: frozenset(测试目标)}``（仅具体路由行）。"""
+    doc_map = {}
+    for col1, col2, col3 in _iter_section5_rows(markdown_text):
+        if _MAKE_CHECK_MARK not in col3:
+            continue  # 仅 ✅ make check 具体路由行；回退全量 / 仅提示行跳过
+        targets = _doc_test_targets(col2)
+        if not targets:
+            continue
+        for path in _doc_source_paths(col1):
+            doc_map.setdefault(path, set()).update(targets)
+    return {path: frozenset(targets) for path, targets in doc_map.items()}
+
+
+def code_specific_routes():
+    """把 check_routing.py 的具体路由表合并成 ``{路径: frozenset(测试目标)}``。"""
+    merged = {}
+    for path, targets in {
+        **SPECIFIC_ROUTES,
+        **FPK_GATEWAY_ROUTES,
+        **FPK_LIFECYCLE_ROUTES,
+    }.items():
+        merged[path] = frozenset(targets)
+    return merged
+
+
+def compare_routes(doc_map, code_map):
+    """双向比对，返回 ``(代码有文档缺, 文档有代码缺, 目标不一致)``。"""
+    doc_keys, code_keys = set(doc_map), set(code_map)
+    missing_in_doc = code_keys - doc_keys
+    missing_in_code = doc_keys - code_keys
+    mismatched = {
+        path: (doc_map[path], code_map[path])
+        for path in doc_keys & code_keys
+        if doc_map[path] != code_map[path]
+    }
+    return missing_in_doc, missing_in_code, mismatched
+
+
+def routes_in_sync(doc_map, code_map):
+    missing_in_doc, missing_in_code, mismatched = compare_routes(doc_map, code_map)
+    return not (missing_in_doc or missing_in_code or mismatched)
+
+
+# ── 真实文件：AGENTS.md 第五节必须与 check_routing.py 完全一致（无漂移则通过）──────
+def test_doc_table_matches_code_specific_routes():
+    doc_map = parse_doc_specific_routes(_read_agents_md())
+    code_map = code_specific_routes()
+
+    assert doc_map, (
+        "未能从 AGENTS.md 第五节解析出任何 ✅ `make check` 具体路由——表格格式可能已变"
+        "（检查表头“改动位置/运行 / 验证/自动路由”以及第一列反引号路径）。"
+    )
+
+    missing_in_doc, missing_in_code, mismatched = compare_routes(doc_map, code_map)
+    assert not missing_in_doc, (
+        "check_routing.py 定义了具体路由，但 AGENTS.md 第五节未记录（缺文档）："
+        f"{sorted(missing_in_doc)}——请在第五节补上对应行，或同步删除代码映射。"
+    )
+    assert not missing_in_code, (
+        "AGENTS.md 第五节记录了具体路由，但 check_routing.py 未实现（缺代码）："
+        f"{sorted(missing_in_code)}——请更新 SPECIFIC_ROUTES/FPK_GATEWAY_ROUTES，或修正文档。"
+    )
+    assert not mismatched, (
+        "AGENTS.md 第五节与 check_routing.py 的测试目标不一致："
+        + "；".join(
+            f"{path}: 文档={sorted(doc_t)} vs 代码={sorted(code_t)}"
+            for path, (doc_t, code_t) in sorted(mismatched.items())
+        )
+    )
+
+
+# ── 解析器正确性：具体路由行入表、回退全量 / 仅提示行忽略 ─────────────────────────
+_MAKE_CHECK_CELL = "✅ `make check`"
+
+
+def _make_section5(rows, trailer="\n## 下一节\n"):
+    """用 (col1, col2, col3) 行构造一张最小的第五节风格表格文本。"""
+    header = "| 改动位置 | 运行 / 验证 | 自动路由 |\n| --- | --- | --- |\n"
+    body = "".join(f"| {c1} | {c2} | {c3} |\n" for c1, c2, c3 in rows)
+    return header + body + trailer
+
+
+def test_parser_extracts_specific_rows_and_ignores_fallback_rows():
+    text = _make_section5([
+        ("`utils/security.py`（CSRF / 网关认证）",
+         "`pytest tests/test_security.py`", _MAKE_CHECK_CELL),
+        ("`cmd/main` / `app/ui/config`（网关绑定）",
+         "`pytest tests/test_gateway_binding.py`", _MAKE_CHECK_CELL),
+        ("`models/*` 或 `app.py` 迁移逻辑", "删库重启验证幂等", "✅ 回退全量"),
+        ("`manifest` / `config/*` / `wizard/*`", "fnpack 重新打包", "⚠️ 仅提示（需外部工具）"),
+    ])
+    assert parse_doc_specific_routes(text) == {
+        "utils/security.py": frozenset({"tests/test_security.py"}),
+        "cmd/main": frozenset({"tests/test_gateway_binding.py"}),
+        "app/ui/config": frozenset({"tests/test_gateway_binding.py"}),
+    }
+
+
+def test_parser_normalizes_bare_test_names_in_prose():
+    # 第五节 upload_service 行把附带用例写成不带 tests/ 前缀（`test_ad_filter.py`）——
+    # 解析须统一归一到 tests/ 前缀，才能与 SPECIFIC_ROUTES 对齐。
+    text = _make_section5([
+        (
+            "`services/upload_service.py`（分章 `CHAPTER_PATTERNS` / MIME 校验）",
+            "`pytest tests/test_chapter_split.py`（含 `test_ad_filter.py`、`test_upload_validation.py`）",
+            _MAKE_CHECK_CELL,
+        ),
+    ])
+    assert parse_doc_specific_routes(text) == {
+        "services/upload_service.py": frozenset({
+            "tests/test_chapter_split.py",
+            "tests/test_ad_filter.py",
+            "tests/test_upload_validation.py",
+        }),
+    }
+
+
+# ── 漂移场景：双向比对必须拦截（守护“有漂移即阻断”）─────────────────────────────
+def test_drift_blocks_when_doc_omits_a_code_route():
+    # 文档漏记某代码路由 → 报“缺文档”，routes_in_sync 为 False。
+    code = {
+        "utils/security.py": frozenset({"tests/test_security.py"}),
+        "utils/text_utils.py": frozenset({"tests/test_text_utils.py"}),
+    }
+    doc = {"utils/security.py": frozenset({"tests/test_security.py"})}
+    missing_in_doc, missing_in_code, mismatched = compare_routes(doc, code)
+    assert missing_in_doc == {"utils/text_utils.py"}
+    assert not missing_in_code and not mismatched
+    assert routes_in_sync(doc, code) is False
+
+
+def test_drift_blocks_when_doc_invents_a_route():
+    # 文档虚构一条代码里不存在的路由 → 报“缺代码”。
+    code = {"utils/security.py": frozenset({"tests/test_security.py"})}
+    doc = {
+        "utils/security.py": frozenset({"tests/test_security.py"}),
+        "utils/ghost.py": frozenset({"tests/test_ghost.py"}),
+    }
+    missing_in_doc, missing_in_code, mismatched = compare_routes(doc, code)
+    assert missing_in_code == {"utils/ghost.py"}
+    assert not missing_in_doc and not mismatched
+    assert routes_in_sync(doc, code) is False
+
+
+def test_drift_blocks_when_target_set_differs():
+    # 文档把测试目标写错 → 报“目标不一致”。
+    code = {"utils/security.py": frozenset({"tests/test_security.py"})}
+    doc = {"utils/security.py": frozenset({"tests/test_text_utils.py"})}
+    missing_in_doc, missing_in_code, mismatched = compare_routes(doc, code)
+    assert set(mismatched) == {"utils/security.py"}
+    assert not missing_in_doc and not missing_in_code
+    assert routes_in_sync(doc, code) is False
+
+
+def test_end_to_end_drift_on_synthetic_doc_vs_real_code():
+    # 端到端：从“少了一行”的合成文档表解析出的映射，与真实代码比对必失败——
+    # 等价于“临时改动文档表 → 用例失败”，无需改动真实 AGENTS.md 即可回归该行为。
+    real_code = code_specific_routes()
+    rows = []
+    for path in sorted(real_code):
+        if path == "utils/security.py":
+            continue  # 故意从文档里删掉这一路由
+        targets = " ".join(f"`{t}`" for t in sorted(real_code[path]))
+        rows.append((f"`{path}`", f"pytest {targets}", _MAKE_CHECK_CELL))
+    doc_map = parse_doc_specific_routes(_make_section5(rows))
+
+    assert routes_in_sync(doc_map, real_code) is False
+    missing_in_doc, _, _ = compare_routes(doc_map, real_code)
+    assert "utils/security.py" in missing_in_doc
