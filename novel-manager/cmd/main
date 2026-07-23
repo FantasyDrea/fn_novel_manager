@@ -121,6 +121,19 @@ start_process() {
   export UPLOAD_DIR="${TRIM_PKGVAR}/uploads"
   export LIBRARY_DIR="${TRIM_PKGVAR}/library"
 
+  # 启动前健康检查（doctor.py，只读诊断）：此处 venv/依赖、数据目录、端口环境均已就绪，
+  # 运行可将启动阻塞问题（如缺失系统库 libmagic 导致 import magic 失败、数据目录不可写）
+  # 提前暴露到 ${LOG_FILE}。doctor 存在 FAIL 时退出码为 1，视为阻塞并中止启动；
+  # 端口占用等仅为 WARN，不影响启动（可能是服务已在运行）。缺 doctor.py 则跳过。
+  if [ -f "${APP_DIR}/doctor.py" ]; then
+    log_msg "Running pre-flight health check (doctor.py)..."
+    python3 doctor.py --port "${PORT}" >> ${LOG_FILE} 2>&1
+    if [ $? -ne 0 ]; then
+      log_msg "ERROR: Pre-flight health check FAILED (doctor reported FAIL). Aborting start; see report in ${LOG_FILE}."
+      return 1
+    fi
+  fi
+
   # 统一网关 socket 监听（如果网关配置存在）
   SOCKET_PATH="${TRIM_APPDEST}/app.sock"
   BIND_ADDR="unix:${SOCKET_PATH}"
