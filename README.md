@@ -173,6 +173,19 @@ make test-fast   # 等价 pytest -q
 
 ---
 
+## CI 门禁 / 分支保护（导入 Ruleset）
+
+CI（[`.github/workflows/ci.yml`](.github/workflows/ci.yml)）在 push / PR 时运行高风险套件（job 名
+`high-risk gate (make check-all)`）。CI 只**运行并上报**状态，能否真正阻断合并取决于默认分支的分支保护——
+须把该 job 设为 **Required status check**（背景见 [`AGENTS.md`](AGENTS.md) 第五节）。
+
+仓库随附 ruleset-as-code 模板 [`.github/rulesets/require-high-risk-gate.json`](.github/rulesets/require-high-risk-gate.json)，
+把上述 job 固化为默认分支的必需状态检查。**导入方式**：在 GitHub 仓库 **Settings → Rules → Rulesets**，点击
+**New ruleset → Import a ruleset**，选择该 JSON 文件导入（亦可用
+`gh api repos/{owner}/{repo}/rulesets --method POST --input .github/rulesets/require-high-risk-gate.json`）。
+
+---
+
 ## 常见问题
 
 - **启动报 `ModuleNotFoundError: No module named 'magic'` 或 libmagic 相关错误**：Windows 需
