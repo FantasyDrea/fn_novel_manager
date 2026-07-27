@@ -176,6 +176,7 @@
   display: flex;
   flex-direction: column;
   position: relative;
+  max-width: 170px;
 }
 .group-card:hover {
   border-color: var(--primary);
@@ -202,12 +203,13 @@
   display: flex;
   justify-content: center;
   margin-bottom: var(--space-sm);
+  aspect-ratio: 3 / 3.5;
 }
 
 .group-cover-stack {
   position: relative;
-  width: 80px;
-  height: 110px;
+  width: 75%;
+  height: 100%;
 }
 
 .group-cover-layer {

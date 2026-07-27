@@ -13,10 +13,12 @@
     .venv/Scripts/python.exe scripts/run_checks.py --changed utils/security.py ...
 
 路由映射见同目录 ``check_routing.py``（纯函数、可被单测锁定）。本脚本负责：
-收集改动 →（对改动源码运行 ruff 门禁）→ 计算计划 → 调用 pytest。lint 采用
+收集改动 →（对改动源码运行 ruff / eslint 门禁）→ 计算计划 → 调用 pytest。lint 采用
 **ratchet** 策略：仅对本次改动、位于 utils/services/routes/models 下的 .py 运行
 ``ruff check`` 与 ``ruff format --check``，使新写/改动的代码保持干净，同时不因存量
-债务卡死提交。本脚本不改变任何业务/运行时行为。
+债务卡死提交。前端脚本（static/js 下的 .js）另走 eslint 门禁（目标取 check_routing 的
+``js_lint_targets``），降级策略与 ruff 一致：未装 node/eslint 则跳过。本脚本不改变任何
+业务/运行时行为。
 """
 from __future__ import annotations
 
@@ -178,6 +180,98 @@ def _lint_changed(changed):
     return 0
 
 
+# ── JS Lint 门禁（eslint，最小可行前端静态检查）───────────────────────
+# 与 Python 侧 ruff ratchet 门禁并行：仅对本次改动中位于 static/js 下的 .js 运行
+# eslint（目标由 check_routing 的 ``js_lint_targets`` 给出）。通过 ``node`` 直接调用
+# 本地 node_modules 下的 eslint，不依赖 npm/npx（兼容 Windows 上 npm .ps1 被执行策略
+# 拦截的情形）。稳健性策略与 ruff 一致：未装 node / eslint 依赖的机器降级跳过（打印
+# 提示），一旦就绪即强制执行；eslint 报告问题时返回非零，从而阻断提交。
+# eslint 配置见同目录上层（server）的 eslint.config.mjs / package.json。
+_ESLINT_BIN = os.path.join("node_modules", "eslint", "bin", "eslint.js")
+
+
+def _node_available():
+    """探测 node 是否可用（不可用时 JS 门禁降级跳过，与 ruff 策略一致）。"""
+    try:
+        rc = subprocess.call(
+            ["node", "--version"],
+            cwd=_SERVER_DIR,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    except OSError:
+        return False
+    return rc == 0
+
+
+def _eslint_installed():
+    """eslint 是否已安装（server 目录下 node_modules 就绪）。"""
+    return os.path.isfile(os.path.join(_SERVER_DIR, _ESLINT_BIN))
+
+
+def _lint_js(targets):
+    """对本次改动的 static/js 前端脚本运行 eslint（最小可行 JS 门禁）。
+
+    降级策略与 ruff 一致：无改动目标时直接跳过；未装 node / eslint 的机器打印提示后
+    跳过（返回 0），一旦依赖就绪即强制执行；eslint 报告问题时返回其非零退出码。
+    """
+    if not targets:
+        return 0
+    if not _node_available():
+        print("[run_checks] 未检测到 node，跳过前端 eslint 检查（安装 Node.js 后生效）。")
+        return 0
+    if not _eslint_installed():
+        print("[run_checks] 未安装 eslint 依赖，跳过前端检查"
+              "（在 server 目录运行 `npm install` 后生效）。")
+        return 0
+    cmd = ["node", _ESLINT_BIN, *targets]
+    print("[run_checks] 执行：" + " ".join(cmd))
+    rc = subprocess.call(cmd, cwd=_SERVER_DIR)
+    if rc != 0:
+        print(
+            "[run_checks] eslint 未通过——修复后再提交："
+            "`node node_modules/eslint/bin/eslint.js --fix <file>`。",
+            file=sys.stderr,
+        )
+    return rc
+
+
+# ── JS 行为测试门禁（node:test + jsdom）─────────────────────────────────────
+# 对有专门行为测试覆盖的前端页面脚本（如 upload.js），在 eslint 之外额外运行
+# node:test 验证核心交互逻辑。降级策略与 eslint 一致：未装 node / jsdom 的机器
+# 跳过（返回 0），一旦就绪即强制执行。
+
+def _jsdom_installed():
+    """jsdom 是否已安装（server 目录下 node_modules/jsdom 就绪）。"""
+    return os.path.isdir(os.path.join(_SERVER_DIR, "node_modules", "jsdom"))
+
+
+def _run_js_tests(targets):
+    """对本次改动涉及的前端页面脚本运行 node:test 行为验证。
+
+    降级策略与 eslint / ruff 一致：无目标时跳过；未装 node / jsdom 时打印提示后跳过；
+    测试失败时返回非零退出码，从而阻断提交。
+    """
+    if not targets:
+        return 0
+    if not _node_available():
+        print("[run_checks] 未检测到 node，跳过前端行为测试（安装 Node.js 后生效）。")
+        return 0
+    if not _jsdom_installed():
+        print("[run_checks] 未安装 jsdom 依赖，跳过前端行为测试"
+              "（在 server 目录运行 `npm install` 后生效）。")
+        return 0
+    cmd = ["node", "--test", *targets]
+    print("[run_checks] 执行：" + " ".join(cmd))
+    rc = subprocess.call(cmd, cwd=_SERVER_DIR)
+    if rc != 0:
+        print(
+            "[run_checks] 前端行为测试未通过——请修复后再提交。",
+            file=sys.stderr,
+        )
+    return rc
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description="按 AGENTS.md 第五节路由，对改动文件运行相应测试。")
@@ -192,15 +286,23 @@ def main(argv=None):
     parser.add_argument("--list", action="store_true", dest="list_only",
                         help="只打印路由决策，不运行 pytest。")
     parser.add_argument("--lint-only", action="store_true",
-                        help="只运行 ruff 静态/格式检查（对改动文件），不运行 pytest（CI lint 步骤使用）。")
+                        help="只运行 lint 门禁（ruff + eslint，对改动文件），不运行 pytest（CI lint 步骤使用）。")
     args = parser.parse_args(argv)
 
     # --lint-only：只跑 ratchet lint（CI 独立 lint 步骤 / 手动 `make lint-changed` 使用）。
+    # 同时覆盖 Python（ruff）与前端（eslint）两条门禁，使其成为完整的"lint 所有改动"命令。
     if args.lint_only:
         changed = _gather_changed(args)
         if changed is None:
             return 2
-        return _lint_changed(changed)
+        rc = _lint_changed(changed)
+        if rc != 0:
+            return rc
+        plan = route_paths(changed)
+        rc = _lint_js(plan.js_lint_targets)
+        if rc != 0:
+            return rc
+        return _run_js_tests(plan.js_test_targets)
 
     if args.all:
         print("[run_checks] --all：运行完整测试套件")
@@ -213,14 +315,24 @@ def main(argv=None):
         print("[run_checks] 未检测到改动文件，无需运行测试。")
         return 0
 
-    # Lint 门禁（ratchet）：在 pytest 之前，对本次改动位于 utils/services/routes/models
-    # 下的源码运行 ruff（静态检查 + 格式检查）。--list 为纯干跑，不触发实际检查。
+    plan = route_paths(changed)
+
+    # Lint 门禁（ratchet，均在 pytest 之前）：
+    #   - Python：对改动的 utils/services/routes/models 下 .py 跑 ruff（静态 + 格式）；
+    #   - 前端：对改动的 static/js 下 .js 跑 eslint（目标取 plan.js_lint_targets）；
+    #   - 前端行为：对有专门测试的页面脚本跑 node:test（目标取 plan.js_test_targets）。
+    # --list 为纯干跑，不触发任何实际检查。
     if not args.list_only:
         lint_rc = _lint_changed(changed)
         if lint_rc != 0:
             return lint_rc
+        js_rc = _lint_js(plan.js_lint_targets)
+        if js_rc != 0:
+            return js_rc
+        js_test_rc = _run_js_tests(plan.js_test_targets)
+        if js_test_rc != 0:
+            return js_test_rc
 
-    plan = route_paths(changed)
     print(describe_plan(plan))
 
     if args.list_only:

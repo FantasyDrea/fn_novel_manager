@@ -2,7 +2,8 @@
 """检查路由表 —— 把 AGENTS.md 第五节“改动 X → 跑 Y”落成可执行映射。
 
 本模块是**纯函数 / 无副作用**的单一事实来源（single source of truth）：
-给定一组“发生改动的文件路径”，计算出应当运行哪些 pytest 目标。它不读取 git、
+给定一组“发生改动的文件路径”，计算出应当运行哪些 pytest 目标（以及 static/js 下的
+前端脚本应交给 eslint 的 JS lint 目标——独立于 pytest 的轻量前端门禁）。它不读取 git、
 不执行 pytest、不打印，从而可被 ``tests/test_check_routing.py`` 直接断言，
 使这份“文档化路由”获得**可回归验证**的守护（改动路由表即被测试锁定）。
 
@@ -26,13 +27,15 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Iterable, List, Optional, Tuple
+from typing import Dict, Iterable, List, Optional, Set
 
 # ── 决策类型 ─────────────────────────────────────────────────────────────────
 KIND_SPECIFIC = "specific"   # 命中具体映射：运行给定的 test 目标子集
 KIND_FULL = "full"           # 触发完整测试套件（保守回退）
 KIND_PACKAGING = "packaging"  # 需外部工具（fnpack / appcenter-cli），无自动化测试
 KIND_IGNORE = "ignore"       # 文档 / 图标 / 报告等，不触发任何测试
+KIND_JS_LINT = "js-lint"     # 前端脚本（static/js/*.js）→ eslint 静态检查（非 pytest）
+KIND_JS_TEST = "js-test"     # 前端页面脚本 → node:test 行为验证（非 pytest）
 
 # ── 具体文件 → 测试子集（server 相对路径为键，值为 server 相对 test 路径）──────
 # 键：相对 novel-manager/app/server/ 的路径；值：可直接交给 pytest 的 test 路径。
@@ -48,13 +51,22 @@ SPECIFIC_ROUTES = {
     # 书籍上传路由 _validate_upload_file（扩展名/大小白名单）→ 上传校验直接回归
     "routes/books.py": ["tests/test_upload_validation.py"],
     "utils/ad_filter.py": ["tests/test_ad_filter.py"],
-    # 导出（第五节）：EPUB 构建 + 导出服务共用同一套用例
+    # 导出（第四节 #2、第五节）：EPUB 构建 → test_epub_builder；
+    # 导出服务（EPUB/TXT(zip) 生成与格式分发）另有 test_export 直接回归，两者并跑。
     "utils/epub_builder.py": ["tests/test_epub_builder.py"],
-    "services/export_service.py": ["tests/test_epub_builder.py"],
+    "services/export_service.py": [
+        "tests/test_epub_builder.py",
+        "tests/test_export.py",
+    ],
+    # 阅读进度（第五节）：路由 + 服务由 test_progress 端到端回归
+    "routes/progress.py": ["tests/test_progress.py"],
+    "services/reading_service.py": ["tests/test_progress.py"],
     # CSRF / 网关认证（第四节 #3、第五节）
     "utils/security.py": ["tests/test_security.py"],
     # 文本工具（第五节）
     "utils/text_utils.py": ["tests/test_text_utils.py"],
+    # 搜索增强（关键词拆分/拼音/同义词，第五节）
+    "utils/search_utils.py": ["tests/test_search_utils.py"],
     # 检查路由载体自守护：改动路由/执行脚本即跑其回归测试
     "scripts/check_routing.py": ["tests/test_check_routing.py"],
     "scripts/run_checks.py": ["tests/test_check_routing.py"],
@@ -79,8 +91,17 @@ FPK_LIFECYCLE_ROUTES = {
 # server 端强制完整套件的非 .py 文件
 _SERVER_FULL_FILES = {"requirements.txt", "requirements-dev.txt", "pytest.ini"}
 
-# 被视为“server 相对”的顶层目录（用于裸路径/手动 --changed 的稳健识别）
-_SERVER_DIRS = ("utils/", "services/", "routes/", "models/", "tests/", "scripts/")
+# 前端页面脚本行为验证路由：具有专门 node:test 用例的页面脚本。
+# 键：server 相对路径；值：node --test 可接受的测试文件路径（server 相对）。
+# 这些文件仍同时走 eslint 门禁（KIND_JS_LINT），但额外路由到行为测试。
+JS_TEST_ROUTES: Dict[str, List[str]] = {
+    "static/js/pages/upload.js": ["tests/js/test_upload.mjs"],
+    "static/js/pages/reader.js": ["tests/js/test_reader.mjs"],
+}
+
+# 被视为“server 相对”的顶层目录（用于裸路径/手动 --changed 的稳健识别）。
+# 含 static/：使裸路径 static/js/*.js 也能被识别为 server 相对并路由到 eslint。
+_SERVER_DIRS = ("utils/", "services/", "routes/", "models/", "tests/", "scripts/", "static/")
 
 
 @dataclass
@@ -109,6 +130,40 @@ class RoutingPlan:
     def ignored(self) -> List[Decision]:
         return [d for d in self.decisions if d.kind == KIND_IGNORE]
 
+    @property
+    def js_lint_targets(self) -> List[str]:
+        """本次改动涉及的 static/js 前端脚本（server 相对路径，供 eslint 使用）。
+
+        独立于 ``test_targets``（pytest）：前端脚本走 eslint 而非 pytest，故单列一路。
+        去重并保持出现顺序。
+        """
+        seen: Set[str] = set()
+        out: List[str] = []
+        for d in self.decisions:
+            if d.kind in (KIND_JS_LINT, KIND_JS_TEST):
+                for t in d.targets:
+                    if t not in seen and t.startswith("static/"):
+                        seen.add(t)
+                        out.append(t)
+        return out
+
+    @property
+    def js_test_targets(self) -> List[str]:
+        """本次改动涉及的前端行为测试文件（server 相对路径，供 node --test 使用）。
+
+        独立于 ``test_targets``（pytest）和 ``js_lint_targets``（eslint）。
+        去重并保持出现顺序。
+        """
+        seen: Set[str] = set()
+        out: List[str] = []
+        for d in self.decisions:
+            if d.kind == KIND_JS_TEST:
+                for t in d.targets:
+                    if t not in seen and not t.startswith("static/"):
+                        seen.add(t)
+                        out.append(t)
+        return out
+
     def pytest_args(self) -> Optional[List[str]]:
         """返回应传给 ``pytest`` 的路径参数。
 
@@ -121,6 +176,92 @@ class RoutingPlan:
         if self.mode == "targeted":
             return list(self.test_targets)
         return None
+
+
+# ── 复发失败 → 路由/规则更新 台账（纵向可核查）─────────────────────────────────
+# 目的：在“检查路由”之上建立**最小且归属明确**的纵向审计线索。每当某类失败（或反复
+# 出现的诊断摩擦 / 文档-代码漂移）在多次改动中复发，并因此促成一次路由/规则更新
+# （新增或改写 SPECIFIC_ROUTES / FPK_*_ROUTES，或收敛保守回退边界），即在此登记一条：
+#   复发失败症状  →  对应的路由/规则更新  →  命中的真实路由键 + 落地窗口。
+#
+# 归属与校验：本台账与路由表同居 check_routing.py（单一事实来源），并由
+# tests/test_check_routing.py 锁定——每条 route_key 必须命中当前真实路由表并与实际路由
+# 一致，使“台账 = 可核查事实”而非自由文本；路由被删除/改写而台账未同步时测试即失败，
+# 从而在“路由更新后仍锁定映射”。据 window 字段，下一评审窗口可比对“复发失败被路由
+# 收敛”的条数与效果。
+#
+# 边界：这是既有路由的**审计线索**，不是新增的评审维度，也不绕过既有路由；新增条目时
+# 请沿用真实 route_key，不要在此展开新的分类体系。
+@dataclass(frozen=True)
+class LedgerEntry:
+    """一条“复发失败 → 路由/规则更新”登记。
+
+    - ``window``：落地窗口标识（评审/迭代，如 ``2026-07``），用于跨窗口可比统计；
+    - ``recurring_failure``：反复出现的失败 / 诊断摩擦症状（人类可读）；
+    - ``rule_update``：为收敛该失败所做的路由/规则更新（人类可读）；
+    - ``route_key``：更新命中的真实路由键（须存在于路由表；由自锁测试校验）。
+    """
+
+    window: str
+    recurring_failure: str
+    rule_update: str
+    route_key: str
+
+
+ROUTING_LEDGER: List[LedgerEntry] = [
+    LedgerEntry(
+        window="2026-07",
+        recurring_failure=(
+            "上传校验（扩展名/大小/真实 MIME）回归时被保守回退到完整套件，"
+            "反复出现“失败定位慢、反馈冗长”的诊断摩擦"
+        ),
+        rule_update=(
+            "补齐 test_upload_validation 直接回归 _validate_upload_file，"
+            "并把 routes/books.py 由回退全量收敛为具体路由"
+        ),
+        route_key="routes/books.py",
+    ),
+    LedgerEntry(
+        window="2026-07",
+        recurring_failure=(
+            "AGENTS.md 第五节文档表与 check_routing.py 代码映射易被单方面改动而悄然漂移"
+        ),
+        rule_update=(
+            "check_routing 载体自守护 + test_check_routing 双向漂移比对，路由载体改动即回归"
+        ),
+        route_key="scripts/check_routing.py",
+    ),
+]
+
+
+def known_route_map() -> Dict[str, List[str]]:
+    """当前所有“具体路由”键 → 测试目标（三张具体路由表的并集）。"""
+    merged: Dict[str, List[str]] = {}
+    for table in (SPECIFIC_ROUTES, FPK_GATEWAY_ROUTES, FPK_LIFECYCLE_ROUTES):
+        for key, targets in table.items():
+            merged[key] = list(targets)
+    return merged
+
+
+def known_route_keys() -> Set[str]:
+    """当前真实存在的具体路由键集合（台账 route_key 的合法取值域）。"""
+    return set(known_route_map())
+
+
+def ledger_route_keys() -> Set[str]:
+    """台账中引用的非空 route_key 集合（供自锁测试校验其均命中真实路由）。"""
+    return {e.route_key for e in ROUTING_LEDGER if e.route_key}
+
+
+def ledger_windows() -> List[str]:
+    """台账去重后的落地窗口（保持出现顺序），供下一评审窗口做可比统计。"""
+    seen: Set[str] = set()
+    windows: List[str] = []
+    for e in ROUTING_LEDGER:
+        if e.window not in seen:
+            seen.add(e.window)
+            windows.append(e.window)
+    return windows
 
 
 # ── 路径归一 ─────────────────────────────────────────────────────────────────
@@ -182,6 +323,16 @@ def _decide_server(path: str, srel: str) -> Decision:
     #    保守回退到完整套件
     if srel.endswith(".py"):
         return Decision(path, KIND_FULL, [], "未单独建档的源码改动 → 完整套件（保守）")
+    # 4.5) 前端脚本：static/js 下的 .js
+    #      a) 有专门行为测试的页面脚本 → eslint + node:test（KIND_JS_TEST）
+    #      b) 无专门测试的脚本 → 仅 eslint 静态检查（KIND_JS_LINT）
+    if srel.startswith("static/js/") and srel.endswith(".js"):
+        if srel in JS_TEST_ROUTES:
+            # targets 同时包含源文件路径（供 eslint）和测试文件路径（供 node --test）
+            targets = [srel] + list(JS_TEST_ROUTES[srel])
+            return Decision(path, KIND_JS_TEST, targets,
+                            f"前端脚本 → eslint + node:test（{srel}）")
+        return Decision(path, KIND_JS_LINT, [srel], f"前端脚本 → eslint（{srel}）")
     # 5) 其余（Makefile / .env.example / 文档等）不触发测试
     return Decision(path, KIND_IGNORE, [], "非测试相关（server）")
 
@@ -256,7 +407,11 @@ def describe_plan(plan: RoutingPlan) -> str:
     elif plan.mode == "targeted":
         header.append("[路由] 目标用例：" + " ".join(plan.test_targets))
     else:
-        header.append("[路由] 无匹配测试（仅文档/打包/非代码改动）")
+        header.append("[路由] 无匹配 pytest 用例（仅文档/打包/前端/非代码改动）")
+    if plan.js_lint_targets:
+        header.append("[路由] 前端脚本 eslint：" + " ".join(plan.js_lint_targets))
+    if plan.js_test_targets:
+        header.append("[路由] 前端行为测试 node:test：" + " ".join(plan.js_test_targets))
     return "\n".join(header + lines)
 
 

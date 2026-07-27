@@ -169,6 +169,20 @@ make test        # 等价 pytest
 make test-fast   # 等价 pytest -q
 ```
 
+### 前端门禁准备（eslint / JS 行为测试）
+
+前端脚本（`static/js`）的检查不走 pytest：需先在 `novel-manager/app/server` 下执行
+`npm install` 安装 node 依赖（eslint、jsdom），之后即可运行：
+
+```bash
+cd novel-manager/app/server
+npm install      # 一次性准备前端门禁依赖
+make lint-js     # eslint 全量审计 static/js 前端脚本
+make test-js     # node:test + jsdom 全量运行 JS 行为用例
+```
+
+命令口径与 [`AGENTS.md`](AGENTS.md) 第二节命令表一致（未装 node 依赖时门禁降级跳过，装好后即强制执行）。
+
 改动业务代码后的检查路由（改 X → 跑 Y）见 [`AGENTS.md`](AGENTS.md) 第五节。
 
 ---

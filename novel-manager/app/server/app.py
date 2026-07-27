@@ -1,9 +1,38 @@
 # app.py — Flask 应用工厂入口
 import os
+import logging
 from flask import Flask
 from .config import Config
 from .models import db
 from .models.shelf import Shelf
+
+
+def _configure_logging():
+    """配置应用日志系统。
+
+    开发模式 (DEV_MODE=true)：DEBUG 级别，输出到 stderr。
+    生产模式：WARNING 级别，输出到 stderr（gunicorn 会捕获转发）。
+    第三方库（SQLAlchemy、Flask）日志级别设为 WARNING 以减少噪音。
+    """
+    import sys
+    from .config import DEV_MODE
+
+    level = logging.DEBUG if DEV_MODE else logging.WARNING
+    handler = logging.StreamHandler(sys.stderr)
+    handler.setFormatter(logging.Formatter(
+        '%(asctime)s [%(levelname)s] %(name)s: %(message)s',
+        datefmt='%Y-%m-%d %H:%M:%S'
+    ))
+
+    root = logging.getLogger()
+    root.setLevel(level)
+    # 替换已有 handler 避免重复（如 pytest fixtures 可能导致重复注册）
+    root.handlers.clear()
+    root.addHandler(handler)
+
+    # 抑制第三方库噪音
+    logging.getLogger('sqlalchemy').setLevel(logging.WARNING)
+    logging.getLogger('werkzeug').setLevel(logging.WARNING)
 
 
 def _cleanup_stale_exports(upload_folder: str):
@@ -60,6 +89,9 @@ def _init_default_status_shelves():
 
 def create_app():
     """创建并配置 Flask 应用"""
+    # ── 日志配置（最早执行，确保后续模块日志可达）──
+    _configure_logging()
+
     # 安全护栏：生产环境误开 DEV_MODE 认证旁路时快速失败，直接终止启动
     from .config import enforce_dev_mode_guardrail
     enforce_dev_mode_guardrail()

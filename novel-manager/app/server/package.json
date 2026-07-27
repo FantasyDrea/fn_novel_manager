@@ -1,0 +1,16 @@
+{
+  "name": "novel-manager-frontend-lint",
+  "version": "1.0.0",
+  "private": true,
+  "description": "前端脚本静态检查（eslint）与行为验证（node:test + jsdom）——仅用于开发/CI，不参与 FPK 运行时打包。",
+  "scripts": {
+    "lint:js": "eslint static/js",
+    "test:js": "node --test \"tests/js/*.mjs\""
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.0.0",
+    "eslint": "^9.0.0",
+    "globals": "^15.0.0",
+    "jsdom": "^26.0.0"
+  }
+}

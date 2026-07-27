@@ -147,6 +147,22 @@
     width: 36px;
     height: 36px;
   }
+  /* 分组卡片窄屏适配 — 与书籍卡片保持统一尺寸 */
+  .book-card {
+    max-width: none;  /* 窄屏 grid 用 1fr，撤销桌面端 max-width */
+  }
+  .group-card {
+    max-width: none;
+  }
+  .group-card .group-card-inner {
+    padding: var(--space-sm);
+  }
+  .group-card-name {
+    font-size: 0.78rem;
+  }
+  .group-card-count {
+    font-size: 0.65rem;
+  }
 
   /* 列表视图适配 */
   .book-list-item {

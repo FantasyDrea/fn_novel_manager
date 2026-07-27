@@ -9,6 +9,9 @@
 2. ``services/upload_service.py::process_upload`` —— 基于 **python-magic** 的
    **真实内容类型（MIME）** 分发闸门：合法 .txt/.epub 放行，内容类型不受支持的
    文件（如把图片当书上传）被拒。
+3. 两阶段上传（预览→确认/取消）——服务层 ``extract_metadata_only`` /
+   ``confirm_upload`` 与路由层 ``POST /api/books/upload-preview`` /
+   ``/upload-confirm`` / ``/upload-cancel`` 的成功与失败路径。
 
 断言均基于被测函数的真实行为：真实调用 werkzeug ``secure_filename`` 与
 python-magic ``magic.from_file``。为聚焦「校验/分发」本身，MIME 用例把真正落库的
@@ -145,3 +148,163 @@ class TestProcessUploadMimeValidation:
             upload_service.process_upload(str(p), "cover.gif")
         assert "不支持" in str(excinfo.value)
         assert self.calls == []
+
+
+# ── 两阶段上传：服务层 extract_metadata_only / confirm_upload ──────────────────
+class TestExtractMetadataOnly:
+    """第一阶段：仅提取元数据，不创建 Book、不写章节。"""
+
+    def test_txt_metadata_success(self, tmp_path):
+        p = tmp_path / "我的小说.txt"
+        p.write_text("第一章 起源\n" + "正文内容。" * 50, encoding="utf-8")
+        meta = upload_service.extract_metadata_only(str(p), "我的小说.txt")
+        assert meta["title"] == "我的小说"
+        assert meta["source_format"] == "TXT"
+        assert meta["temp_path"] == str(p)
+        assert meta["file_size"] == os.path.getsize(str(p))
+
+    def test_unsupported_type_is_rejected(self, tmp_path):
+        # 与 process_upload 同一 MIME 闸门：图片内容既非纯文本也非 EPUB，必须被拒
+        p = tmp_path / "cover.gif"
+        p.write_bytes(b"GIF89a\x01\x00\x01\x00\x00\x00\x00;")
+        with pytest.raises(ValueError) as excinfo:
+            upload_service.extract_metadata_only(str(p), "cover.gif")
+        assert "不支持" in str(excinfo.value)
+
+    def test_missing_file_raises(self, tmp_path):
+        with pytest.raises(FileNotFoundError):
+            upload_service.extract_metadata_only(str(tmp_path / "ghost.txt"), "ghost.txt")
+
+
+@pytest.fixture
+def api_app(tmp_path, monkeypatch):
+    """注册 books 蓝图的最小 Flask 应用 + 隔离 SQLite / uploads / library。
+
+    同时把 upload_service.LIBRARY_FOLDER 指向临时目录，使 confirm_upload 的
+    真实落库（复制文件到库路径）不触碰仓库或本机数据。
+    """
+    from flask import Flask
+    from server.models import db, init_models
+
+    library_dir = tmp_path / "library"
+    library_dir.mkdir()
+    monkeypatch.setattr(upload_service, "LIBRARY_FOLDER", str(library_dir))
+
+    upload_dir = tmp_path / "uploads"
+    upload_dir.mkdir()
+
+    app = Flask(__name__)
+    app.config["SQLALCHEMY_DATABASE_URI"] = f"sqlite:///{tmp_path / 'test.db'}"
+    app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+    app.config["TESTING"] = True
+    app.config["SECRET_KEY"] = "test-secret"
+    app.config["UPLOAD_FOLDER"] = str(upload_dir)
+    db.init_app(app)
+    app.register_blueprint(books.bp)
+    with app.app_context():
+        init_models()
+        db.create_all()
+        yield app
+
+
+@pytest.fixture
+def api_client(api_app):
+    return api_app.test_client()
+
+
+class TestConfirmUploadService:
+    """第二阶段：用户确认元数据后的真实落库（TXT 全流程）。"""
+
+    def test_confirm_txt_success(self, api_app, tmp_path):
+        from server.models import db
+        from server.models.book import Book
+
+        src = tmp_path / "uploads" / "确认小说.txt"
+        src.write_text("第一章 开端\n内容甲。\n第二章 发展\n内容乙。\n", encoding="utf-8")
+        meta = upload_service.extract_metadata_only(str(src), "确认小说.txt")
+
+        book_id = upload_service.confirm_upload(meta)
+
+        book = db.session.get(Book, book_id)
+        assert book is not None
+        assert book.title == "确认小说"
+        assert book.page_count >= 1  # 章节确已拆分入库
+
+    def test_confirm_missing_temp_file_raises(self, api_app, tmp_path):
+        meta = {
+            "title": "幽灵书",
+            "source_format": "TXT",
+            "filename": "ghost.txt",
+            "temp_path": str(tmp_path / "uploads" / "ghost.txt"),
+        }
+        with pytest.raises(FileNotFoundError):
+            upload_service.confirm_upload(meta)
+
+
+# ── 两阶段上传：路由层 /upload-preview /upload-confirm /upload-cancel ──────────
+class TestUploadPreviewEndpoint:
+    def test_preview_txt_success(self, api_client):
+        # 注：纯中文文件名会被 secure_filename 剥光而在白名单阶段被拒（现有行为），
+        # 此处用 ASCII 文件名聚焦端点契约本身。
+        resp = api_client.post(
+            "/api/books/upload-preview",
+            data={"file": (io.BytesIO(("第一章 起源\n" + "正文。" * 50).encode("utf-8")), "preview_novel.txt")},
+            content_type="multipart/form-data",
+        )
+        assert resp.status_code == 200
+        meta = resp.get_json()["metadata"]
+        assert meta["title"] == "preview_novel"
+        # 确认阶段依赖的临时文件引用必须真实存在于磁盘
+        assert os.path.isfile(meta["preview_temp_path"])
+
+    def test_preview_missing_file_field_returns_400(self, api_client):
+        resp = api_client.post("/api/books/upload-preview", data={})
+        assert resp.status_code == 400
+
+    def test_preview_rejected_extension_returns_400(self, api_client):
+        # _validate_upload_file 白名单在元数据提取之前拦截
+        resp = api_client.post(
+            "/api/books/upload-preview",
+            data={"file": (io.BytesIO(b"MZ..."), "malware.exe")},
+            content_type="multipart/form-data",
+        )
+        assert resp.status_code == 400
+
+
+class TestUploadConfirmEndpoint:
+    def test_confirm_success_creates_book(self, api_client, api_app, tmp_path):
+        # 走真实两阶段流程：先落临时文件并提取元数据，再确认入库
+        src = tmp_path / "uploads" / "接口确认小说.txt"
+        src.write_text("第一章 开端\n内容甲。\n第二章 发展\n内容乙。\n", encoding="utf-8")
+        meta = upload_service.extract_metadata_only(str(src), "接口确认小说.txt")
+        meta["preview_temp_path"] = meta.pop("temp_path")  # 路由契约要求此键
+
+        resp = api_client.post("/api/books/upload-confirm", json={"metadata": meta})
+        assert resp.status_code == 201
+        assert isinstance(resp.get_json()["book_id"], int)
+
+    def test_confirm_non_json_body_returns_400(self, api_client):
+        resp = api_client.post(
+            "/api/books/upload-confirm", data="not json", content_type="text/plain"
+        )
+        assert resp.status_code == 400
+
+    def test_confirm_missing_temp_path_returns_400(self, api_client):
+        resp = api_client.post("/api/books/upload-confirm", json={"metadata": {"title": "x"}})
+        assert resp.status_code == 400
+
+
+class TestUploadCancelEndpoint:
+    def test_cancel_removes_temp_file(self, api_client, tmp_path):
+        temp = tmp_path / "uploads" / "preview_cancel.txt"
+        temp.write_text("pending", encoding="utf-8")
+        resp = api_client.post("/api/books/upload-cancel", json={"temp_path": str(temp)})
+        assert resp.status_code == 200
+        assert not temp.exists()
+
+    def test_cancel_nonexistent_path_is_idempotent(self, api_client, tmp_path):
+        # 取消契约是幂等的：临时文件已不存在也返回 200
+        resp = api_client.post(
+            "/api/books/upload-cancel", json={"temp_path": str(tmp_path / "gone.txt")}
+        )
+        assert resp.status_code == 200

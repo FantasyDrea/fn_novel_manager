@@ -117,3 +117,26 @@ class TestSanitizeHtml:
 
     def test_basic_fallback_strips_script_block(self):
         assert _basic_sanitize_html("<p>ok</p><script>alert(1)</script>") == "<p>ok</p>"
+
+    def test_removes_iframe_and_object_tags(self):
+        """危险标签（iframe/object/embed）应被移除"""
+        result = sanitize_html('<p>ok</p><iframe src="evil.com"></iframe>')
+        assert "iframe" not in result
+        assert "ok" in result
+
+    def test_preserves_safe_inline_tags(self):
+        """安全内联标签（b/i/em/strong）应保留"""
+        result = sanitize_html("<p><b>bold</b> and <i>italic</i></p>")
+        assert "<b>bold</b>" in result
+        assert "<i>italic</i>" in result
+
+    def test_strips_onclick_and_onload_attributes(self):
+        """on* 事件属性应被移除"""
+        result = sanitize_html('<div onclick="alert(1)" onload="do()">x</div>')
+        assert "onclick" not in result
+        assert "onload" not in result
+        assert "x" in result
+
+    def test_empty_input_returns_empty(self):
+        assert sanitize_html("") == ""
+        assert sanitize_html(None) == ""

@@ -6,7 +6,6 @@
   var content = document.getElementById('reader-content');
   var loading = document.getElementById('reader-loading');
 
-  var bookId = readerPage.dataset.bookId;
   var currentChapterIndex = parseInt(readerPage.dataset.chapterIndex) || 1;
   var totalChapters = parseInt(readerPage.dataset.totalChapters) || 0;
 
@@ -44,7 +43,7 @@
   }
 
   // 点击内容区域切换工具栏
-  document.getElementById('reader-content-area').addEventListener('click', function(e) {
+  document.getElementById('reader-content-area').addEventListener('click', function() {
     if (toolbarVisible) {
       hideToolbars();
     } else {
@@ -174,22 +173,181 @@
     saveReaderPref('theme', theme);
   }
 
-  // ---- 导航 ----
+  // ---- 阅读进度保存 ----
+  function getScrollPercent() {
+    var area = document.getElementById('reader-content-area');
+    if (!area) return 0;
+    var st = area.scrollTop;
+    var sh = area.scrollHeight - area.clientHeight;
+    if (sh <= 0) return 0;
+    return Math.round((st / sh) * 100);
+  }
+
+  function saveCurrentProgress() {
+    var bookId = parseInt(readerPage.dataset.bookId);
+    if (!bookId || currentChapterIndex < 1) return;
+
+    var data = {
+      book_id: bookId,
+      chapter_index: currentChapterIndex,
+      scroll_percent: getScrollPercent()
+    };
+
+    // 使用 sendBeacon 在页面卸载时可靠发送（不阻塞卸载）
+    if (document.visibilityState === 'hidden' && navigator.sendBeacon) {
+      var blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+      navigator.sendBeacon('/api/reading/progress', blob);
+      return;
+    }
+
+    fetch('/api/reading/progress', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    }).catch(function() {
+      // 静默失败，不影响阅读体验
+    });
+  }
+
+  // 定时自动保存（每 30 秒，仅在页面可见且有滚动活动时）
+  var _hasUserScrolled = false;
+  setInterval(function() {
+    if (document.visibilityState === 'visible' && _hasUserScrolled) {
+      saveCurrentProgress();
+      _hasUserScrolled = false;
+    }
+  }, 30000);
+
+  // 监听滚动活动
+  document.getElementById('reader-content-area').addEventListener('scroll', function() {
+    _hasUserScrolled = true;
+  }, { passive: true });
+
+  // 页面离开时保存进度
+  window.addEventListener('beforeunload', function() {
+    saveCurrentProgress();
+  });
+
+  // 页面隐藏时（切标签页/锁屏）也保存
+  document.addEventListener('visibilitychange', function() {
+    if (document.visibilityState === 'hidden') {
+      saveCurrentProgress();
+    }
+  });
+
+  // ---- 导航 (AJAX 优先，回退整页刷新) ----
+  var bookId = parseInt(readerPage.dataset.bookId);
+
+  function updateProgress(chapterIdx, total) {
+    currentChapterIndex = chapterIdx;
+    totalChapters = total;
+    var pct = total > 0 ? Math.round((chapterIdx / total) * 100) : 0;
+    document.getElementById('reader-progress-text').textContent = chapterIdx + ' / ' + total;
+    document.getElementById('reader-progress-fill').style.width = pct + '%';
+    document.getElementById('reader-progress-percent').textContent = pct + '%';
+    // 更新按钮状态
+    var btnPrev = document.getElementById('btn-prev');
+    var btnNext = document.getElementById('btn-next');
+    if (btnPrev) btnPrev.disabled = (chapterIdx <= 1);
+    if (btnNext) btnNext.disabled = (chapterIdx >= total);
+  }
+
+  function updateToolbarTitle(chapterIdx, chapterTitle) {
+    var titleEl = document.getElementById('reader-toolbar-title');
+    if (titleEl) {
+      var bookTitle = readerPage.dataset.bookTitle || '';
+      titleEl.textContent = bookTitle + ' \u00B7 第' + chapterIdx + '章 ' + chapterTitle;
+    }
+  }
+
+  async function loadChapterAjax(chapterIndex) {
+    try {
+      var resp = await fetch('/api/chapters/' + bookId + '/' + chapterIndex);
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      var data = await resp.json();
+
+      // 更新章节标题
+      var titleEl = document.getElementById('chapter-title');
+      if (titleEl) titleEl.textContent = data.title;
+
+      // 更新字数
+      var wcEl = document.getElementById('chapter-word-count');
+      if (wcEl) wcEl.textContent = (data.word_count || 0) + ' 字';
+
+      // 更新正文内容
+      var bodyEl = document.getElementById('chapter-body');
+      if (bodyEl) bodyEl.innerHTML = data.content || '';
+
+      // 更新进度条和按钮
+      var total = data.total_chapters || totalChapters || 0;
+      updateProgress(chapterIndex, total);
+
+      // 更新工具栏标题
+      updateToolbarTitle(chapterIndex, data.title);
+
+      // 更新 URL（支持浏览器前进/后退）
+      var url = new URL(window.location.href);
+      url.searchParams.set('chapter', chapterIndex);
+      history.pushState({ chapter: chapterIndex }, '', url.toString());
+
+      // 更新 TOC 高亮
+      var prevCurrent = document.querySelector('#toc-list .reader-toc-item.current');
+      if (prevCurrent) prevCurrent.classList.remove('current');
+      var newCurrent = document.querySelector('#toc-list .reader-toc-item[data-chapter-index="' + chapterIndex + '"]');
+      if (newCurrent) newCurrent.classList.add('current');
+
+      // 滚动到顶部
+      var area = document.getElementById('reader-content-area');
+      if (area) area.scrollTop = 0;
+
+      // 保存进度
+      saveCurrentProgress();
+
+      loading.classList.add('hidden');
+      return true;
+    } catch (err) {
+      // AJAX 失败，回退到整页刷新
+      loading.classList.add('hidden');
+      return false;
+    }
+  }
+
   function navigateChapter(direction) {
     var newIndex = currentChapterIndex + direction;
     if (newIndex < 1 || newIndex > totalChapters) return;
 
+    // 切换前保存进度
+    saveCurrentProgress();
+
     loading.classList.remove('hidden');
-    // 使用 data 属性中的模板 URL，替换 chapter 查询参数
-    var readUrlTemplate = readerPage.dataset.readUrlTemplate;
-    if (readUrlTemplate) {
-      var url = new URL(readUrlTemplate, window.location.href);
-      url.searchParams.set('chapter', newIndex);
-      window.location.href = url.toString();
-    } else {
-      window.location.href = window.location.pathname + '?chapter=' + newIndex;
-    }
+
+    // 优先 AJAX 加载
+    loadChapterAjax(newIndex).then(function(success) {
+      if (!success) {
+        // 降级：整页刷新
+        var readUrlTemplate = readerPage.dataset.readUrlTemplate;
+        if (readUrlTemplate) {
+          var url = new URL(readUrlTemplate, window.location.href);
+          url.searchParams.set('chapter', newIndex);
+          window.location.href = url.toString();
+        } else {
+          window.location.href = window.location.pathname + '?chapter=' + newIndex;
+        }
+      }
+    });
   }
+
+  // 浏览器前进/后退
+  window.addEventListener('popstate', function(e) {
+    if (e.state && e.state.chapter) {
+      loading.classList.remove('hidden');
+      loadChapterAjax(e.state.chapter).then(function(success) {
+        if (!success) {
+          window.location.reload();
+        }
+      });
+    }
+  });
 
   function goBack() {
     // 使用 data 属性中的返回 URL

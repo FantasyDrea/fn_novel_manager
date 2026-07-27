@@ -43,7 +43,10 @@
   {# 拖放上传区域 #}
   <form id="upload-form" action="{{ url_for('books.upload_book') }}" method="POST" enctype="multipart/form-data"
         data-book-detail-url="{{ url_for('main.book_detail', book_id=0) }}"
-        data-check-duplicate-url="{{ url_for('books.check_duplicate') }}">
+        data-check-duplicate-url="{{ url_for('books.check_duplicate') }}"
+        data-preview-url="{{ url_for('books.upload_preview') }}"
+        data-confirm-url="{{ url_for('books.upload_confirm') }}"
+        data-cancel-url="{{ url_for('books.upload_cancel') }}">
     <div class="upload-zone" id="upload-zone"
          role="button" tabindex="0"
          aria-label="点击或拖放文件到此处上传"
@@ -136,10 +139,107 @@
     </div>
   </div>
 </div>
-  </main>
+
+{# ── 元数据校验弹窗 ── #}
+<div class="modal-overlay" id="metadata-modal" role="dialog" aria-labelledby="metadata-modal-title" aria-modal="true">
+  <div class="modal" style="max-width: 520px;">
+    <div class="modal-header">
+      <h2 class="modal-title" id="metadata-modal-title">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align: -3px; margin-right: 6px;">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+          <polyline points="14 2 14 8 20 8"></polyline>
+          <line x1="16" y1="13" x2="8" y2="13"></line>
+          <line x1="16" y1="17" x2="8" y2="17"></line>
+        </svg>
+        校验书籍信息
+      </h2>
+      <button class="modal-close" onclick="closeMetadataModal()" aria-label="关闭">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div id="meta-dup-warning" class="alert alert-warning" style="display: none; margin-bottom: var(--space-md); font-size: 0.85rem;">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align: -2px; margin-right: 4px;">
+          <circle cx="12" cy="12" r="10"></circle>
+          <line x1="12" y1="8" x2="12" y2="12"></line>
+          <line x1="12" y1="16" x2="12.01" y2="16"></line>
+        </svg>
+        检测到书库中已存在同名书籍。如需作为不同书籍上传，请修改书名后再确认。
+      </div>
+      <p style="margin-bottom: var(--space-md); color: var(--muted-foreground); font-size: 0.88rem;">
+        请核对并修正以下自动识别的信息，确认后将进行章节拆分和内容处理。
+      </p>
+      <div class="form-group">
+        <label for="meta-title" class="form-label">书名 <span style="color: var(--destructive);">*</span></label>
+        <input type="text" id="meta-title" class="form-input" required placeholder="请输入书名">
+      </div>
+      <div class="form-group">
+        <label for="meta-author" class="form-label">作者</label>
+        <input type="text" id="meta-author" class="form-input" placeholder="多个作者用逗号分隔">
+      </div>
+      <div id="meta-epub-fields" style="display: none;">
+        <div class="form-group">
+          <label for="meta-description" class="form-label">简介</label>
+          <textarea id="meta-description" class="form-input" rows="3" placeholder="书籍简介"></textarea>
+        </div>
+        <div class="inline-edit-row">
+          <div class="form-group">
+            <label for="meta-isbn" class="form-label">ISBN</label>
+            <input type="text" id="meta-isbn" class="form-input" placeholder="ISBN">
+          </div>
+          <div class="form-group">
+            <label for="meta-publisher" class="form-label">出版社</label>
+            <input type="text" id="meta-publisher" class="form-input" placeholder="出版社">
+          </div>
+        </div>
+      </div>
+      {# TXT 格式也显示简介/ISBN/出版社（隐藏，等字段统一后再开放） #}
+      <div id="meta-txt-fields" style="display: none;">
+        <div class="form-group">
+          <label for="meta-description-txt" class="form-label">简介</label>
+          <textarea id="meta-description-txt" class="form-input" rows="2" placeholder="书籍简介"></textarea>
+        </div>
+      </div>
+      <div class="inline-edit-row">
+        <div class="form-group">
+          <label for="meta-language" class="form-label">语言</label>
+          <input type="text" id="meta-language" class="form-input" placeholder="zh-CN">
+        </div>
+        <div class="form-group">
+          <label for="meta-pubdate" class="form-label">出版/完结时间</label>
+          <input type="text" id="meta-pubdate" class="form-input" placeholder="如 2024-03-15">
+        </div>
+      </div>
+      <div class="inline-edit-row">
+        <div class="form-group">
+          <label for="meta-status" class="form-label">状态</label>
+          <select id="meta-status" class="form-input" style="width:auto;">
+            <option value="连载中">连载中</option>
+            <option value="完结">完结</option>
+            <option value="断更">断更</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="meta-rating" class="form-label">评分（满分10）</label>
+          <input type="number" id="meta-rating" class="form-input" min="0" max="10" step="0.1" value="0" placeholder="0.0~10.0" style="width:100px;">
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="meta-tags" class="form-label">标签（逗号分隔）</label>
+        <input type="text" id="meta-tags" class="form-input" value="未分类" placeholder="多个标签用逗号分隔">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-ghost" onclick="cancelMetadataUpload()">取消上传</button>
+      <button type="button" class="btn btn-primary" id="meta-confirm-btn" onclick="confirmMetadataUpload()">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="20 6 9 17 4 12"></polyline>
+        </svg>
+        确认并继续
+      </button>
+    </div>
+  </div>
 </div>
 
-{# 同名书籍对比弹窗 #}
+{# ── 同名书籍对比弹窗 ── #}
 <div class="modal-overlay" id="duplicate-modal" role="dialog" aria-labelledby="duplicate-modal-title" aria-modal="true">
   <div class="modal duplicate-compare-modal">
     <div class="modal-header">
@@ -196,6 +296,8 @@
       </button>
     </div>
   </div>
+</div>
+  </main>
 </div>
 {% endblock %}
 

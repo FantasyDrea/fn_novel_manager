@@ -28,6 +28,17 @@ library/
 .env
 *.secret
 
+# ── 前端 lint 工具链（eslint）依赖产物 ─────────────────────────────
+# 与 Python 侧一致：只保留依赖清单 package.json，不提交安装产物 / 锁文件；
+#         CI 按 package.json 用 `npm install` 重装（见 .github/workflows/ci.yml）。
+node_modules/
+package-lock.json
+.eslintcache
+
+# ── AI 会话一次性诊断产物（TRAE 会话工作目录，非项目代码）──────────────────────
+# diag_*.py / test_delete.py 等均为硬编码本地路径的一次性诊断脚本，无仓库引用。
+.trae-cn/work/
+
 # ── 操作系统 / 编辑器杂项 ─────────────────────────────────────────────────────
 .DS_Store
 Thumbs.db
