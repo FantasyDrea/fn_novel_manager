@@ -24,9 +24,17 @@ dist/
 uploads/
 library/
 
-# ── 本地密钥 / 环境（保留 .env.example）───────────────────────────────────────
+# ── 本地密钥 / 环境（保留 *.example 模板；真实凭证永不入库）───────────────────────────────────────
+# .env / .env.* 覆盖 .env.local、.env.tokens 等所有变体；以 .example 结尾的模板保留。
+# 工具链/Agent 凭证约定见 AGENTS.md 第六节与根目录 .env.local.example。
 .env
+.env.*
+!.env.example
+!.env.*.example
 *.secret
+*.key
+*.pem
+secrets/
 
 # ── 前端 lint 工具链（eslint）依赖产物 ─────────────────────────────
 # 与 Python 侧一致：只保留依赖清单 package.json，不提交安装产物 / 锁文件；

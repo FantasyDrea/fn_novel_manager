@@ -1,0 +1,162 @@
+{
+  "summary": {
+    "projectName": "fn_novel_manager",
+    "locale": "zh-CN",
+    "modelId": "agent-work-loop-v4",
+    "reportContractVersion": 25,
+    "overview": "检查路由的文档-代码-测试三方锁定与生命周期备份/恢复设计是该项目的高水位实践；当前缺口集中在验收与验证闭环：远端权威门禁强制力截至 2026-07-28 无法核实、本地门禁在依赖缺失时静默降级、会话证据源大部分禁用使学习回路成效不可验证。Memory 面计数为 2 但本次零标题被复核，属证据边界，不做 Memory 面结论。",
+    "aiAgentPractice": {
+      "inspectedSurfaces": [
+        "Rules",
+        "Workflows"
+      ],
+      "coverageRows": [
+        {
+          "surface": "Rules",
+          "scopes": [
+            "Project"
+          ],
+          "count": 1,
+          "paths": [
+            "AGENTS.md"
+          ]
+        },
+        {
+          "surface": "Workflows",
+          "scopes": [
+            "Project"
+          ],
+          "count": 1,
+          "paths": [
+            ".github/workflows/ci.yml"
+          ]
+        },
+        {
+          "surface": "Custom Agents",
+          "scopes": [
+            "Project"
+          ],
+          "count": 0
+        }
+      ]
+    },
+    "assignmentSummaries": [],
+    "dimensions": [
+      {
+        "id": "task-understanding",
+        "label": "任务理解",
+        "score": 78,
+        "summary": "AGENTS.md 单一入口提供目录职责、四个高风险区与“改动 X→跑 Y”路由表，并由 check_routing.py 与其锁定测试保持文档-代码-测试同源；本窗口无已观测任务行为佐证其被实际应用。",
+        "findingRefs": []
+      },
+      {
+        "id": "controlled-execution",
+        "label": "可控执行",
+        "score": 70,
+        "summary": "run_dev.py / doctor.py / Makefile 提供可发现的启动与健康检查路由，doctor 亦接入生产启动前置；本次评审未执行这些路由，权限边界依赖 fnOS 网关，处于未观测状态。",
+        "findingRefs": []
+      },
+      {
+        "id": "change-validation",
+        "label": "改动验证",
+        "score": 64,
+        "summary": "17 个测试文件与按改动路由的 make check 已接线覆盖四个高风险区，但本地门禁在依赖缺失时静默跳过且返回 0，routes/books.py 授权端点与打包面存在路由覆盖缺口；本窗口未观测到已执行的验证结果。",
+        "findingRefs": [
+          "local-gate-silent-skip",
+          "books-route-auth-regression-gap",
+          "packaging-port-contract-unchecked"
+        ]
+      },
+      {
+        "id": "reliable-delivery",
+        "label": "可靠交付",
+        "score": 52,
+        "summary": "升级前备份与 PRAGMA integrity_check、卸载删数据闸门均有纯逻辑测试锁定，但权威变更接收门禁（必需状态检查 high-risk gate (make check-all)）的远端强制力截至 2026-07-28 无法核实，验收边界未闭环确认。",
+        "findingRefs": [
+          "remote-gate-enforcement-unverified"
+        ]
+      },
+      {
+        "id": "learning-capture",
+        "label": "经验沉淀",
+        "score": 48,
+        "summary": "check_routing.py::ROUTING_LEDGER 提供了“复发失败→路由更新”的持久载体并被测试锁定，但工作区会话证据源大部分禁用（1/5 启用源根存在），捕获、路由与成效环节均不可观测，且尚无晚于 2026-07 的可比窗口。",
+        "findingRefs": [
+          "session-evidence-source-disabled"
+        ]
+      }
+    ]
+  },
+  "findings": [
+    {
+      "id": "remote-gate-enforcement-unverified",
+      "title": "权威 CI 门禁的远端强制力未核实，高风险区变更接收保护未闭环",
+      "severity": "Medium",
+      "reason": "事实：.github/workflows/ci.yml 定义了 job `high-risk gate (make check-all)`，AGENTS.md 将其声明为权威变更接收门禁，并自述 ruleset 导入与必需状态检查勾选截至 2026-07-28 均为 UNVERIFIED（本机无 gh CLI/凭据，匿名 API 对 Private 仓库返回 404，无法区分未导入与无权限）。推断：在核实完成前应保守假定 CI 失败仅显示红叉而不阻断合并，上传/导出/CSRF/网关 socket 绑定的破坏性改动仍可能直入 master。责任方：GitHub 仓库管理员（远端配置），仓库侧模板 .github/rulesets/require-high-risk-gate.json 已就绪。不确定性：远端可能已在核对日期后配置完成，本地文件无法自证；本条只断言“无法核实”，不断言“未配置”。",
+      "expectedOutput": [
+        "默认分支 master 上 high-risk gate (make check-all) 成为必需状态检查，且 AGENTS.md 的门禁生效状态块与远端配置日期化一致。"
+      ],
+      "expectedArtifact": "远端门禁核对记录",
+      "aiFixPrompt": "/better-harness fix this issue\n\n以具管理员权限的凭据核实并启用远端权威门禁。此为 GitHub 仓库远端配置的外部写操作，需单独授权后执行。\n\n## 步骤\n\n1. 经 GitHub Settings → Rules → Import a ruleset 导入 .github/rulesets/require-high-risk-gate.json（或用 gh api 导入），在默认分支 master 将 `high-risk gate (make check-all)` 勾选为必需状态检查\n2. 运行 AGENTS.md 第五节“远端核对”命令：gh api repos/FantasyDrea/fn_novel_manager/rulesets --jq '.[].name'\n3. 将核对结果与日期写回 AGENTS.md 的“门禁当前生效状态”块（②③ 由 UNVERIFIED 更新为已核实）\n\n## Validation\n\n- gh api 查询结果包含 `high-risk gate (make check-all)`\n- AGENTS.md 中 ②③ 状态已日期化更新且与远端查询结果一致",
+      "dimensionRefs": [
+        "reliable-delivery"
+      ]
+    },
+    {
+      "id": "local-gate-silent-skip",
+      "title": "本地门禁在依赖缺失时静默跳过且返回 0，无被跳过门禁留痕",
+      "severity": "Medium",
+      "reason": "事实：scripts/run_checks.py 的 ruff 门禁在未安装 ruff 时打印一行提示后 return 0（_lint_changed/_ruff_available），脚本文档声明 eslint 与 node:test 门禁采用相同降级策略；pre-commit 钩子本身可选。推断：在依赖不齐的机器上 make check 可能一条 lint/JS 检查都未运行却整体通过，开发者得到“门禁全绿”的错觉；叠加远端强制力未核实（另一发现），错觉可能一路延伸到变更接收。责任方：novel-manager/app/server/scripts/run_checks.py 的降级策略。不确定性：本机是否实际缺少 ruff/node 未探测；CI 环境已显式安装依赖，缺口主要在本地环节；ratchet 降级是文档化的有意设计，本条针对的是缺少留痕与严格模式，而非降级本身。",
+      "expectedOutput": [
+        "每次 make check 的输出都能让开发者一眼看到哪些门禁真正运行、哪些被跳过，且 CI/钩子可选择跳过即失败的严格模式。"
+      ],
+      "expectedArtifact": "带跳过留痕与 --strict 模式的检查脚本",
+      "aiFixPrompt": "/better-harness fix this issue\n\n在 novel-manager/app/server/scripts/run_checks.py 中为依赖缺失降级增加显式留痕与严格模式，不改变 ratchet 策略与任何业务/运行时行为。\n\n## 步骤\n\n1. 在运行结束的摘要中显式列出本次被跳过的门禁（ruff / eslint / node:test）及跳过原因\n2. 新增 --strict 开关：任一门禁因依赖缺失被跳过即返回非零，供 CI 与 pre-commit 按需启用\n3. 同步更新 AGENTS.md 第五节对降级策略的描述\n\n## Validation\n\n- 在缺少 ruff 的解释器下运行 make check，输出含“被跳过的门禁”清单且默认退出码不变\n- --strict 模式下同场景退出码非 0\n- 在 novel-manager/app/server 下运行 .venv/Scripts/python.exe -m pytest tests/test_check_routing.py 通过",
+      "dimensionRefs": [
+        "change-validation"
+      ]
+    },
+    {
+      "id": "session-evidence-source-disabled",
+      "title": "会话证据源大部分禁用，学习回路成效与任务行为不可验证",
+      "severity": "Medium",
+      "reason": "事实：本窗口证据采集显示 5 个已启用源根中仅 1 个存在（disabled-source-root / missing-optional-root 警告），facts 信封 29 个合格会话零候选 Episode（noRequest=20），分析器保留的 4 个 Episode 均无变更/验证事件；AGENTS.md 自述 Better Loop 分析器读到 eligibleCount=0，ROUTING_LEDGER（window=2026-07）的跨窗口成效复评被明确暂缓。推断：在会话证据可用之前，无法验证 AGENTS.md 路由是否被实际应用、复发失败是否真被路由收敛，任何行为或学习成效结论均不成立；零覆盖是证据不可用，不能解读为窗口内无开发活动。责任方：Qoder 工作区任务回路会话源配置。不确定性：20 个 noRequest 会话是真实无请求还是采集端未提取到请求，本窗口无法区分。",
+      "expectedOutput": [
+        "下一评审窗口能以真实 Task Episode 验证路由与台账的实际效果，行为与学习成效结论不再空转。"
+      ],
+      "expectedArtifact": "已启用的会话证据源与可比观察窗口",
+      "aiFixPrompt": "/better-harness fix this issue\n\n启用 Qoder 任务回路会话证据源，使 ROUTING_LEDGER 与任务行为证据可跨窗口验证。此为工作区配置变更，需单独授权后执行。\n\n## 步骤\n\n1. 按 AGENTS.md“会话证据缺口与台账复评”块：在 Qoder 启用任务回路会话记录（会话源）\n2. 重跑 /better-loop 分析器，以 eligibleCount > 0 作为会话证据已可用的达成标志\n3. 待积累出晚于 2026-07 的可比窗口后，复评 ROUTING_LEDGER 成效并按需在 check_routing.py::ROUTING_LEDGER 追加/订正条目\n\n## Validation\n\n- 重跑证据采集后候选 Episode 与覆盖计数脱离 0，disabled-source-root 警告消失或减少\n- /better-loop 报告 eligibleCount > 0",
+      "dimensionRefs": [
+        "learning-capture"
+      ]
+    },
+    {
+      "id": "books-route-auth-regression-gap",
+      "title": "routes/books.py 路由收敛为仅上传校验，授权端点改动漏过本地回归",
+      "severity": "Low",
+      "reason": "事实：scripts/check_routing.py::SPECIFIC_ROUTES 将 routes/books.py 仅映射到 tests/test_upload_validation.py（ROUTING_LEDGER 2026-07 记录了该次由全量收敛为具体路由的决策）；AGENTS.md 第四节 #3 表明该文件还承载 require_admin 的删除端点（DELETE /api/books/<id>）等非上传逻辑。推断：改动这些授权/删除逻辑时本地 make check 不会触发 test_security.py 或全量套件，授权回归依赖 CI 全量兜底，而其远端强制力当前未核实（另一发现）。责任方：scripts/check_routing.py::SPECIFIC_ROUTES 及对应测试映射。不确定性：test_upload_validation.py 是否附带覆盖非上传端点、test_security.py 是否覆盖端点级授权未打开核实。",
+      "expectedOutput": [
+        "改动 books.py 授权/删除逻辑时，本地 make check 即触发安全测试回归，不再单独依赖 CI 全量兜底。"
+      ],
+      "expectedArtifact": "扩展后的检查路由映射",
+      "aiFixPrompt": "/better-harness fix this issue\n\n扩展 novel-manager/app/server/scripts/check_routing.py::SPECIFIC_ROUTES 中 routes/books.py 的测试目标，使授权/删除端点改动在本地路由中获得直接回归。\n\n## 步骤\n\n1. 将 \"routes/books.py\" 的目标扩为 [\"tests/test_upload_validation.py\", \"tests/test_security.py\"]（或先为 DELETE /api/books/<id> 等 require_admin 端点补直接回归用例再收敛）\n2. 按项目惯例在 check_routing.py::ROUTING_LEDGER 追加本次路由更新条目（真实 route_key）\n3. 同步更新 AGENTS.md 第五节路由表对应行\n\n## Validation\n\n- 在 novel-manager/app/server 下运行 make list-checks，routes/books.py 显示新映射\n- .venv/Scripts/python.exe -m pytest tests/test_check_routing.py 通过",
+      "dimensionRefs": [
+        "change-validation"
+      ]
+    },
+    {
+      "id": "packaging-port-contract-unchecked",
+      "title": "打包面端口一致性契约无仓库内机械检查，回归只能在实机安装时暴露",
+      "severity": "Low",
+      "reason": "事实：check_routing.py 将 manifest、config/*、wizard/* 及多数 cmd/* 路由为“仅提示（需 fnpack/appcenter-cli 外部工具）”；AGENTS.md 第六节声明端口优先级契约（settings.conf PORT > TRIM_SERVICE_PORT > 5000）且 manifest 的 service_port 与生命周期脚本存在跨文件一致性要求，目前仅 socket/prefix 一侧有 test_gateway_binding 覆盖。推断：端口契约相关改动在提交前后没有任何自动化验证，破坏只能在 NAS 实机安装时发现，而仓库内已有从脚本提取纯逻辑断言的成熟范式（test_lifecycle_guard/test_gateway_binding）可直接复用。责任方：check_routing.py 打包路由分支与 tests/ 新增用例。不确定性：fnpack 是否提供可脚本化校验模式未调研；端口一致性是否已被某用例间接覆盖未打开核实。",
+      "expectedOutput": [
+        "manifest 与生命周期脚本的端口契约在提交前即被机械校验，打包面回归不再只能等实机安装暴露。"
+      ],
+      "expectedArtifact": "端口契约纯逻辑回归用例",
+      "aiFixPrompt": "/better-harness fix this issue\n\n为打包面的跨文件端口一致性契约建立纯逻辑回归，缩小“仅提示”路由的盲区。\n\n## 步骤\n\n1. 仿照 tests/test_gateway_binding.py 与 tests/test_lifecycle_guard.py 的“从脚本/清单提取纯逻辑断言”范式，新增用例断言 manifest 的 service_port 与 cmd/* 端口优先级契约（settings.conf PORT > TRIM_SERVICE_PORT > 5000）一致\n2. 在 scripts/check_routing.py 为 manifest 与相关 cmd/* 注册具体路由，并在 ROUTING_LEDGER 登记\n3. 同步更新 AGENTS.md 第五节路由表\n\n## Validation\n\n- 在 novel-manager/app/server 下运行 .venv/Scripts/python.exe -m pytest tests/test_check_routing.py 与新增用例，全部通过\n- make list-checks 显示 manifest/cmd 的新路由",
+      "dimensionRefs": [
+        "change-validation"
+      ]
+    }
+  ]
+}

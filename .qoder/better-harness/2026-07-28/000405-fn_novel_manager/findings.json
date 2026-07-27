@@ -1,0 +1,147 @@
+{
+  "summary": {
+    "projectName": "fn_novel_manager",
+    "locale": "zh-CN",
+    "modelId": "agent-work-loop-v4",
+    "reportContractVersion": 25,
+    "overview": "检查路由与门禁设计成熟（check_routing 单一事实来源 + 自锁定测试 + CI 门禁模板齐备），但入口文档的门禁状态叙述已与实测 git remote 状态漂移、远端强制力未核实，且会话证据源缺口阻断经验沉淀成效复评。",
+    "aiAgentPractice": {
+      "inspectedSurfaces": [
+        "Rules",
+        "Workflows"
+      ],
+      "coverageRows": [
+        {
+          "surface": "Rules",
+          "scopes": [
+            "Project"
+          ],
+          "count": 1,
+          "paths": [
+            "AGENTS.md"
+          ]
+        },
+        {
+          "surface": "Workflows",
+          "scopes": [
+            "Project"
+          ],
+          "count": 1,
+          "paths": [
+            ".github/workflows/ci.yml"
+          ]
+        },
+        {
+          "surface": "Custom Agents",
+          "scopes": [
+            "Project"
+          ],
+          "count": 0
+        }
+      ]
+    },
+    "assignmentSummaries": [],
+    "dimensions": [
+      {
+        "id": "task-understanding",
+        "label": "任务理解",
+        "score": 62,
+        "summary": "AGENTS.md 提供清晰的目录职责表、高风险区与检查路由导航，但第五节门禁状态叙述与实测 git remote 状态（origin 已配置且 master 已推送）正面矛盾，会误导代理对变更接收权威所在的判断。",
+        "findingRefs": [
+          "agents-md-gate-status-drift"
+        ]
+      },
+      {
+        "id": "controlled-execution",
+        "label": "可控执行",
+        "score": 66,
+        "summary": "doctor 健康检查、make 命令族与 run_dev 开发入口文档化完整且与生命周期脚本对齐；本轮评审未执行这些路由（可运行性 UNVERIFIED），权限边界依赖 fnOS privilege/resource 声明。",
+        "findingRefs": []
+      },
+      {
+        "id": "change-validation",
+        "label": "改动验证",
+        "score": 60,
+        "summary": "改动到检查的路由体系可执行且被 test_check_routing 自锁定，但 routes/books.py 收敛后非上传端点失去针对性回归，且生产日志级别 WARNING 抑制了上传管线的全部 INFO 诊断证据。",
+        "findingRefs": [
+          "books-routes-check-coverage-gap",
+          "prod-log-level-suppresses-upload-diagnostics"
+        ]
+      },
+      {
+        "id": "reliable-delivery",
+        "label": "可靠交付",
+        "score": 48,
+        "summary": "CI 门禁 high-risk gate (make check-all) 与 ruleset-as-code 模板三方名称对齐、配置就绪，但远端 required status check 是否生效无法自证且未核对；30 天窗口接收路径为直推 master，无 PR/CI 运行证据（外部边界 Unobserved）。",
+        "findingRefs": [
+          "ci-ratchet-lint-no-base-skip"
+        ]
+      },
+      {
+        "id": "learning-capture",
+        "label": "经验沉淀",
+        "score": 42,
+        "summary": "check_routing.py::ROUTING_LEDGER 台账是被测试锁定的持久学习载体（Present），但会话证据源仅 1/5 启用、24 个合格会话产出 0 个候选 Episode，Memory 元数据存在计数 2/标题 0 的缺口，台账成效的跨窗口复评仍被阻断（项目自述 eligibleCount=0，与本轮观测一致）；无后窗口可比结果，不得主张改进效果。",
+        "findingRefs": []
+      }
+    ]
+  },
+  "findings": [
+    {
+      "id": "agents-md-gate-status-drift",
+      "title": "AGENTS.md 门禁状态叙述与实测 remote 状态矛盾，误导变更接收权威判断",
+      "severity": "Medium",
+      "reason": "事实：本轮实测 git remote -v 显示 origin（github.com:FantasyDrea/fn_novel_manager.git）已配置且 master 追踪 origin/master（6 个提交已推送）；而 AGENTS.md 第五节门禁块仍断言「本仓库当前尚未配置 git remote（git remote -v 为空）、CI 无处运行、暂无法核对」，同文件第一节（未提交改动）又新增了「远程仓库已配置」条目，形成文内正面矛盾。推断：依赖第五节的代理会跳过远端核对步骤、错误认定推送不会被阻断。不确定性：远端 ruleset 是否已导入、required status check 是否已勾选属外部系统，本轮未核对（UNVERIFIED），不据此断言门禁已生效或未生效。",
+      "expectedOutput": [
+        "AGENTS.md 内 remote 与门禁生效状态只有一个与实况一致的日期化陈述，代理不再被引导跳过远端核对。"
+      ],
+      "expectedArtifact": "Rules",
+      "aiFixPrompt": "/better-harness fix this issue\n\n将 AGENTS.md 第五节「门禁当前生效状态」块改写为当前真实状态：remote 已配置（origin=github.com:FantasyDrea/fn_novel_manager.git，master 已推送），三步激活待办中第①步已完成；随后按文档自带的远端核对命令确认第②③步状态并把结果日期化写回。\n\n## 前置授权\n\n- 远端核对需要 gh CLI 与仓库读权限（外部只读查询，需单独确认可用）\n\n## 步骤\n\n1. 运行 `git remote -v` 与 `git branch -vv` 复核实况\n2. 运行 `gh api repos/FantasyDrea/fn_novel_manager/rulesets --jq '.[].name'` 核对 ruleset 导入状态\n3. 改写 AGENTS.md 第五节状态块与第一节远程仓库条目，使全文只剩一个一致陈述，并标注核对日期\n\n## Validation\n\n- 全文检索「remote」「远程仓库」只剩一致陈述\n- 文档记录的远端核对结果与 gh api 输出一致（无权限时明确标注 UNVERIFIED 及日期）",
+      "dimensionRefs": [
+        "task-understanding"
+      ]
+    },
+    {
+      "id": "books-routes-check-coverage-gap",
+      "title": "routes/books.py 非上传端点改动经 make check 仅触发上传校验用例",
+      "severity": "Medium",
+      "reason": "事实：check_routing.py::SPECIFIC_ROUTES 将 routes/books.py 仅映射到 tests/test_upload_validation.py（台账第一条记录了从「回退全量」到该收敛的更新）；routes/books.py 实际含 14 个端点，包括不可逆的 DELETE /api/books/<id>（require_admin）与 update_book 等非上传族端点。推断：修改这些端点时 make check 与 pre-commit 只运行上传校验用例即绿灯，受影响行为无对应回归。不确定性：实际漏检后果取决于这些端点的改动频率；test_security.py 覆盖 require_admin 装饰器语义但不覆盖 books 端点本身。",
+      "expectedOutput": [
+        "改动 books.py 任一端点族时，make check 都会运行覆盖该行为的针对性用例，不可逆删除端点不再零回归通过。"
+      ],
+      "expectedArtifact": "Test",
+      "aiFixPrompt": "/better-harness fix this issue\n\n为 routes/books.py 的非上传端点族（delete_book、update_book 等 CRUD）补最小路由级回归用例，并把新测试文件追加到 check_routing.py::SPECIFIC_ROUTES 中 routes/books.py 键的目标列表（或恢复该文件回退全量策略，二选一并在 ROUTING_LEDGER 记录理由）。同步更新 tests/test_check_routing.py 锁定的映射与 AGENTS.md 第五节路由表。\n\n## Validation\n\n- 在 novel-manager/app/server 下运行 `.venv/Scripts/python.exe scripts/run_checks.py --changed routes/books.py --list`，输出包含新目标\n- `.venv/Scripts/python.exe -m pytest tests/test_check_routing.py` 通过\n- 新增端点用例本身通过",
+      "dimensionRefs": [
+        "change-validation"
+      ]
+    },
+    {
+      "id": "prod-log-level-suppresses-upload-diagnostics",
+      "title": "生产日志级别 WARNING 抑制上传管线全部 INFO 诊断，NAS 端失败定位断档",
+      "severity": "Medium",
+      "reason": "事实：app.py::_configure_logging 在非 DEV_MODE 下将日志级别定为 WARNING；upload_service.py 中约 15 处 MIME 判定、编码探测、分章统计等 logger.info 诊断点因此在生产不可见；cmd/main 虽将输出汇入 ${TRIM_PKGVAR}/info.log（sink 可发现、可读），但关键决策证据到不了 sink，且全链路无请求关联 ID。推断：上传（第一高风险区）在 NAS 生产环境失败时只能靠 4xx 响应体倒推定位。不确定性：以上为源码静态直读，运行时日志实际输出未在 fnOS 上复现（UNVERIFIED）。",
+      "expectedOutput": [
+        "生产环境可通过 LOG_LEVEL 一键开启上传管线 INFO 诊断，info.log 能承载失败定位所需的决策证据。"
+      ],
+      "expectedArtifact": "Config",
+      "aiFixPrompt": "/better-harness fix this issue\n\n在 app.py::_configure_logging 增加 LOG_LEVEL 环境变量覆盖（未设置时保持现有 DEV_MODE/WARNING 行为不变），使运维可在不重装应用的情况下临时开启 INFO 级上传诊断；可选地让 doctor.py 回显生效日志级别。\n\n## Validation\n\n- 本地置 LOG_LEVEL=INFO 启动 run_dev.py 并执行一次 TXT 上传，确认日志出现 MIME/编码/分章条目\n- 不设 LOG_LEVEL 时行为与改动前一致（DEV_MODE=true 为 DEBUG，否则 WARNING）\n- 在 novel-manager/app/server 下运行 `.venv/Scripts/python.exe -m pytest tests/test_doctor.py` 通过",
+      "dimensionRefs": [
+        "change-validation"
+      ]
+    },
+    {
+      "id": "ci-ratchet-lint-no-base-skip",
+      "title": "CI 在无可用 base 时跳过 Python lint 且无全量兜底，与「任一 lint 失败即阻断」表述存在窄缺口",
+      "severity": "Low",
+      "reason": "事实：ci.yml 的 ratchet ruff 步骤在首推/浅克隆/无可用 base 时输出提示并跳过，且 CI 中仅对 JS 设有 make lint-js 全量审计，Python 侧无全量 ruff 兜底；这是有注释的有意设计（避免存量债务卡死）。推断：新分支首推等场景下 Python 改动可在零 ruff 检查下通过「权威门禁」，与 ci.yml 头注和 AGENTS.md「任一 lint / 用例失败即阻断变更接收」的治理声明形成确定性落差；pytest 全量套件（make check-all）不受影响。不确定性：CI 是否已在远端运行未核对（UNVERIFIED，见门禁漂移发现），实际触发频率无运行时证据。",
+      "expectedOutput": [
+        "CI 的 Python lint 行为与文档声明一致：要么无 base 时兜底全量执行，要么声明明确限定适用范围。"
+      ],
+      "expectedArtifact": "Workflow",
+      "aiFixPrompt": "/better-harness fix this issue\n\n二选一收敛该缺口：①在 ci.yml 的 Lint changed sources 步骤为「无可用 base」场景增加降级为全量 `make lint` 的兜底分支；或②将 ci.yml 头注与 AGENTS.md 中「任一 lint 失败即阻断」修饰为「有可用 base 时」。保持 ratchet 策略与 make check-all 全量套件不变。\n\n## Validation\n\n- 方案①：本地模拟无 base 环境（如临时孤儿分支）运行该步骤脚本逻辑，确认兜底执行全量 lint\n- 方案②：全文检索「任一 lint」确认表述已与实际行为对齐\n- `.venv/Scripts/python.exe -m pytest tests/test_check_routing.py` 通过（路由表未受影响）",
+      "dimensionRefs": [
+        "reliable-delivery"
+      ]
+    }
+  ]
+}

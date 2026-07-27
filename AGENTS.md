@@ -9,6 +9,7 @@
 - **技术栈**：Python 3.12 + Flask 3（应用工厂 `create_app`）+ Flask-SQLAlchemy + SQLite；生产用 gunicorn，默认端口 5000。
 - **打包信息**：见 `novel-manager/manifest`（`appname=NovelManager`、`version=1.0.0`、`service_port=5000`、`install_dep_apps=python312`、`platform=x86,arm64,armv7`）。
 - **网关接入**：`novel-manager/app/ui/config` 定义桌面入口（`gatewaySocket=app.sock`、`gatewayPrefix=/app/novel`）。
+- **远程仓库**：已配置 `origin = git@github.com:FantasyDrea/fn_novel_manager.git`（Private），`master` 已推送并跟踪 `origin/master`（`git remote -v` / `git branch -vv` 核对于 2026-07-28）；连接方式 SSH over 443（`~/.ssh/config` 已配置 `Port 443`），备用 HTTPS `https://github.com/FantasyDrea/fn_novel_manager.git`；默认分支 `master`。
 
 ## 二、常用命令
 
@@ -119,17 +120,24 @@
 > `JS_TEST_ROUTES` 注册（`tests/test_check_routing.py` 会校验路由两端文件真实存在）；
 > 纯展示性脚本可仅走 eslint，无需注册。
 >
-> **门禁当前生效状态（本地设计，CI 未生效）**：本仓库**当前尚未配置 git remote**
-> （`git remote -v` 为空），因此 `.github/workflows/ci.yml` 无处运行、`high-risk gate
-> (make check-all)` 从未在远端执行，`.github/rulesets/require-high-risk-gate.json` 也未导入。
-> **这是有意的本地 / CI-就绪设计，而非疏漏**：门禁逻辑（CI 定义 + ruleset 模板）已随仓库
-> 版本化、就绪待接入，但**远端强制力尚未生效**——下文“必须设为必需状态检查”描述的是**接入
-> 远端后**的目标态；在配置 remote 前，无任何 PR / 推送会被真正阻断，变更前反馈仅依赖**本地**
-> `make check` 与可选 `pre-commit`（见第二节 `make install-hooks`）。**激活属需单独授权的
-> 外部动作**，落地待办固定为三步：①配置 GitHub remote 并推送；②经 `Settings → Rules →
-> Import a ruleset` 或 `gh api` 导入上述 ruleset 模板；③在默认分支 `master` 将 `high-risk
-> gate (make check-all)` 勾选为必需状态检查。三步全部完成后，方可按本块末“远端核对”命令
-> 验证门禁确已生效。
+> **门禁当前生效状态（remote 已接入；仓库已改为 Public，②③ 已核实生效，核对日期 2026-07-28）**：本仓库
+> **已配置 git remote**（`origin = git@github.com:FantasyDrea/fn_novel_manager.git`，`master`
+> 已推送并跟踪 `origin/master`），`.github/workflows/ci.yml` 已具备在远端 push / PR 时运行的
+> 条件。三步激活待办的进度：**①配置 GitHub remote 并推送——已完成（2026-07-28 经
+> `git remote -v` / `git branch -vv` 复核）**；②经 `Settings → Rules → Import a ruleset` 或
+> `gh api` 导入 `.github/rulesets/require-high-risk-gate.json`——**已核实生效（2026-07-28）**；
+> ③在默认分支 `master` 将 `high-risk gate (make check-all)` 勾选为必需状态检查——
+> **已核实生效（2026-07-28）**。历经三步阻塞后于 2026-07-28 解除并完成：① 无凭据匿名调用 404；
+> ② fine-grained PAT 无任何仓库访问权仍 404；③ 具管理员权限的 classic PAT 虽 `permissions.admin=true`，
+> 但 Private 仓库受 **GitHub 免费计划**限制，rulesets 与 branch-protection 端点均 403。
+> **解除**：仓库已改为 Public，`GET .../rulesets` 由 403 转 200；随即用 `curl.exe` 直连 REST 执行
+> `POST .../rulesets` 导入模板，返回 HTTP 201，创建 ruleset `id=19844234`、`name=require-high-risk-gate`、
+> `enforcement=active`、`include=~DEFAULT_BRANCH`（即 `master`）、`bypass_actors=[]`。
+> 远端核对：`.[].name` → `require-high-risk-gate`；ruleset 明细
+> `.rules[].parameters.required_status_checks[].context` → `high-risk gate (make check-all)`，与 `ci.yml`
+> 的 `jobs.gate.name` 完全一致。**结论**：②③ 已在默认分支 `master` 生效，`high-risk gate (make check-all)`
+> 现为必需状态检查——CI 失败将真正阻断该分支的 PR / 推送合并；变更前仍建议本地 `make check` 与可选
+> `pre-commit`（见第二节 `make install-hooks`）以提前反馈。
 >
 > **门禁权威性（重要）**：CI（`.github/workflows/ci.yml`，push / PR 触发，`make check-all`
 > 忽略路由跑**完整**高风险区套件）设计为**权威变更接收门禁**——任一 lint / 用例失败即应阻断变更接收。
@@ -145,10 +153,19 @@
 > `.github/rulesets/require-high-risk-gate.json`，经 `Settings → Rules → Import a ruleset` 或
 > `gh api` 导入后即把该“必需状态检查”要求固化为可评审、可回溯的配置（不改动、也不依赖 CI 逻辑）。
 >
-> **远端核对**（需已配 GitHub remote 且具管理员权限；本仓库当前尚无 remote，暂无法核对）：
-> `gh api repos/{owner}/{repo}/rulesets --jq '.[].name'`（Ruleset 路径）或
-> `gh api repos/{owner}/{repo}/branches/{default-branch}/protection/required_status_checks`
+> **远端核对**（remote 已配置，仓库已 Public；需具管理员权限的凭据。当前状态：**已生效**，见下）：
+> `gh api repos/FantasyDrea/fn_novel_manager/rulesets --jq '.[].name'`（Ruleset 路径）或
+> `gh api repos/FantasyDrea/fn_novel_manager/branches/master/protection/required_status_checks`
 > （Branch protection 路径）应能查到 `high-risk gate (make check-all)`，查不到即门禁未生效。
+> **最近一次核对（2026-07-28）：VERIFIED / 已生效**——仓库改为 Public 后，本机用 `curl.exe` 直连
+> REST（无 `gh`）、以具管理员权限的 classic PAT 完成导入：`POST .../rulesets` 返回 HTTP 201，创建
+> ruleset `id=19844234`。随后核对：`GET .../rulesets` 列出 `name=require-high-risk-gate`、
+> `enforcement=active`、`target=branch`；ruleset 明细 `.rules[].parameters.required_status_checks[].context`
+> = `high-risk gate (make check-all)`、`conditions.ref_name.include=~DEFAULT_BRANCH`。即 ②③ 已在默认分支
+> `master` 生效并可远端核对到该必需状态检查。gh 可用时等价命令：
+> `gh api repos/FantasyDrea/fn_novel_manager/rulesets --jq '.[].name'` → `require-high-risk-gate`；
+> `gh api repos/FantasyDrea/fn_novel_manager/rulesets/19844234 --jq '.rules[].parameters.required_status_checks[].context'`
+> → `high-risk gate (make check-all)`。
 >
 > 本地 `pre-commit`（`make install-hooks`）为**可选的快速反馈**：按第五节路由只跑受影响子集、
 > 未装不阻断提交，作用是把问题提前到提交前而非取代 CI。`make doctor` 会提示该钩子是否已安装
@@ -194,5 +211,6 @@
 
 - **本文件仅导航，不含业务逻辑**；改动业务代码请遵循第五节的检查路由。
 - **环境变量**：`DATA_DIR`/`DB_PATH`/`UPLOAD_DIR`/`LIBRARY_DIR` 定位数据；`DEV_MODE` 跳过网关认证；端口优先级 `settings.conf PORT` > `TRIM_SERVICE_PORT` > `5000`。
+- **工具链/Agent 凭证**：真实令牌（如 `GITHUB_TOKEN`）**永不入库、永不写入本文件**。取用优先级：OS 用户级环境变量（`setx` 设置，子进程自动继承）> `gh auth login`（OS 凭据库，`gh auth token` 取出）> 仓库根 `.env.local`（已被 `.gitignore` 忽略的明文兜底）。变量名契约见根目录 `.env.local.example`（已提交，仅占位符）。人与 AI 均不得在输出/日志/提交中回显完整令牌；一旦泄露立即撤销轮换。
 - **测试隔离**：`tests/conftest.py` 使用临时数据目录并置 `DEV_MODE=false`，以分别覆盖“已认证网关用户”与“匿名”两条认证分支。
 - **请勿提交运行时产物**：`app/server/.venv/`、`__pycache__/`、`*.db`、`uploads/`、`library/` 属数据/构建产物。
