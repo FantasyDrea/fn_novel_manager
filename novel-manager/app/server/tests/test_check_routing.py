@@ -23,7 +23,15 @@ _AGENTS_MD = os.path.join(_REPO_ROOT, "AGENTS.md")
 from check_routing import (  # noqa: E402
     FPK_GATEWAY_ROUTES,
     FPK_LIFECYCLE_ROUTES,
+    JS_TEST_ROUTES,
+    KIND_JS_LINT,
+    KIND_JS_TEST,
+    ROUTING_LEDGER,
     SPECIFIC_ROUTES,
+    known_route_keys,
+    known_route_map,
+    ledger_route_keys,
+    ledger_windows,
     route_paths,
 )
 
@@ -34,6 +42,10 @@ def _targets(*paths):
 
 def _mode(*paths):
     return route_paths(list(paths)).mode
+
+
+def _js_targets(*paths):
+    return list(route_paths(list(paths)).js_lint_targets)
 
 
 # ── 具体映射（第五节逐行）──────────────────────────────────────────────────────
@@ -63,8 +75,20 @@ def test_epub_builder_routes_to_epub_test():
     assert _targets("novel-manager/app/server/utils/epub_builder.py") == {"tests/test_epub_builder.py"}
 
 
-def test_export_service_routes_to_epub_test():
-    assert _targets("novel-manager/app/server/services/export_service.py") == {"tests/test_epub_builder.py"}
+def test_export_service_routes_to_epub_and_export_tests():
+    # 导出服务（高风险区 #2）：EPUB 构建用例之外，另有 test_export 直接回归
+    # EPUB/TXT(zip) 生成与格式分发，两者并跑。
+    assert _targets("novel-manager/app/server/services/export_service.py") == {
+        "tests/test_epub_builder.py",
+        "tests/test_export.py",
+    }
+
+
+def test_progress_route_and_reading_service_route_to_progress_test():
+    # 阅读进度：路由 + 服务由 test_progress 端到端回归，不再回退全量。
+    assert _targets("novel-manager/app/server/routes/progress.py") == {"tests/test_progress.py"}
+    assert _targets("novel-manager/app/server/services/reading_service.py") == {"tests/test_progress.py"}
+    assert _mode("novel-manager/app/server/routes/progress.py") == "targeted"
 
 
 def test_security_routes_to_security_test():
@@ -73,6 +97,11 @@ def test_security_routes_to_security_test():
 
 def test_text_utils_routes_to_text_utils_test():
     assert _targets("novel-manager/app/server/utils/text_utils.py") == {"tests/test_text_utils.py"}
+
+
+def test_search_utils_routes_to_search_utils_test():
+    # 搜索增强（关键词拆分/拼音/同义词）：已建立直接回归用例。
+    assert _targets("novel-manager/app/server/utils/search_utils.py") == {"tests/test_search_utils.py"}
 
 
 def test_cmd_main_routes_to_gateway_binding_test():
@@ -180,6 +209,122 @@ def test_no_changes_is_noop():
 def test_bare_server_relative_paths_supported():
     assert _targets("utils/security.py") == {"tests/test_security.py"}
     assert _mode("models/book.py") == "full"
+
+
+# ── 前端脚本 static/js → eslint（KIND_JS_LINT，独立于 pytest 路由）────────────
+def test_static_js_routes_to_eslint_not_pytest():
+    # 前端脚本改动不映射到 pytest（无 test 目标、mode 为 noop），而是进入 js_lint_targets。
+    p = "novel-manager/app/server/static/js/common/modal.js"
+    assert _targets(p) == set()          # 不触发任何 pytest 用例
+    assert _mode(p) == "noop"            # 没有 pytest 目标
+    assert _js_targets(p) == ["static/js/common/modal.js"]
+    kinds = {d.kind for d in route_paths([p]).decisions}
+    assert KIND_JS_LINT in kinds
+
+
+def test_upload_js_is_a_js_lint_target():
+    # 高风险区优先覆盖对象：上传交互脚本 upload.js 必须被 eslint 路由收编。
+    p = "novel-manager/app/server/static/js/pages/upload.js"
+    assert _js_targets(p) == ["static/js/pages/upload.js"]
+
+
+def test_bare_static_js_path_supported():
+    # 裸 server 相对路径与仓库根相对路径同解。
+    assert _js_targets("static/js/pages/reader.js") == ["static/js/pages/reader.js"]
+
+
+def test_js_lint_and_full_pytest_are_independent_axes():
+    # 前端脚本 + 触发完整套件的 Python 改动：pytest 走完整套件，eslint 目标仍保留。
+    plan = route_paths([
+        "novel-manager/app/server/static/js/pages/upload.js",
+        "novel-manager/app/server/models/book.py",
+    ])
+    assert plan.mode == "full"
+    assert plan.pytest_args() == []       # 完整套件
+    assert plan.js_lint_targets == ["static/js/pages/upload.js"]
+
+
+def test_js_lint_targets_dedupe_and_keep_order():
+    # 多个前端脚本：去重并保持出现顺序。
+    plan = route_paths([
+        "novel-manager/app/server/static/js/pages/upload.js",
+        "novel-manager/app/server/static/js/common/modal.js",
+        "novel-manager/app/server/static/js/pages/upload.js",
+    ])
+    assert plan.js_lint_targets == [
+        "static/js/pages/upload.js",
+        "static/js/common/modal.js",
+    ]
+
+
+def test_non_js_static_asset_is_ignored():
+    # static 下非 .js 资源（如 css）不触发 pytest、也不进入 eslint。
+    p = "novel-manager/app/server/static/css/base.css"
+    assert _mode(p) == "noop"
+    assert _js_targets(p) == []
+
+
+def test_static_js_not_in_specific_route_keys():
+    # KIND_JS_LINT 独立于 SPECIFIC_ROUTES：前端脚本不得污染台账 route_key 值域，
+    # 以免被 ROUTING_LEDGER 自锁测试误当作 pytest 具体路由。
+    assert "static/js/pages/upload.js" not in known_route_keys()
+
+
+# ── 前端页面脚本 → node:test 行为验证（KIND_JS_TEST，eslint 之外的行为反馈层）────
+def _js_test_targets(*paths):
+    return list(route_paths(list(paths)).js_test_targets)
+
+
+def test_upload_js_routes_to_behavior_test():
+    # 上传交互脚本：eslint 静态兜底之外，还须路由到 node:test 行为用例。
+    p = "novel-manager/app/server/static/js/pages/upload.js"
+    plan = route_paths([p])
+    assert plan.js_test_targets == ["tests/js/test_upload.mjs"]
+    assert plan.js_lint_targets == ["static/js/pages/upload.js"]  # eslint 门禁保留
+    assert plan.mode == "noop"                                    # 不映射 pytest
+    assert {d.kind for d in plan.decisions} == {KIND_JS_TEST}
+
+
+def test_reader_js_routes_to_behavior_test():
+    # 阅读器交互脚本（进度保存 / AJAX 章节导航 / popstate）：同样必须有行为反馈层。
+    p = "novel-manager/app/server/static/js/pages/reader.js"
+    plan = route_paths([p])
+    assert plan.js_test_targets == ["tests/js/test_reader.mjs"]
+    assert plan.js_lint_targets == ["static/js/pages/reader.js"]
+    assert plan.mode == "noop"
+    assert {d.kind for d in plan.decisions} == {KIND_JS_TEST}
+
+
+def test_bare_js_test_route_path_supported():
+    # 裸 server 相对路径与仓库根相对路径同解（与 eslint 路由一致）。
+    assert _js_test_targets("static/js/pages/reader.js") == ["tests/js/test_reader.mjs"]
+
+
+def test_js_test_routes_point_to_real_files():
+    # 路由两端都必须真实存在：源脚本与 node:test 用例任一缺失（未入库 / 改名未同步）
+    # 都会让 run_checks 的降级策略静默跳过——本断言把该漂移钉成回归失败。
+    for src, targets in JS_TEST_ROUTES.items():
+        assert os.path.isfile(os.path.join(_SERVER_DIR, src)), (
+            f"JS_TEST_ROUTES 源脚本不存在：{src}"
+        )
+        for t in targets:
+            assert os.path.isfile(os.path.join(_SERVER_DIR, t)), (
+                f"JS_TEST_ROUTES 测试文件不存在：{t}（路由指向不存在的文件会被静默跳过）"
+            )
+
+
+def test_js_test_routes_not_in_specific_route_keys():
+    # KIND_JS_TEST 同样独立于 SPECIFIC_ROUTES：行为测试路由不得污染 pytest 路由值域。
+    assert not (set(JS_TEST_ROUTES) & known_route_keys())
+
+
+def test_static_js_doc_row_not_parsed_as_pytest_route():
+    # AGENTS.md 第五节的 static/js 行故意不含 test_*.py，故不会被解析成 pytest 具体路由；
+    # 若有人给该行加了 test_*.py，本断言失败，提醒同步在 check_routing 建立对应 pytest 路由。
+    doc_map = parse_doc_specific_routes(_read_agents_md())
+    assert not any(k.startswith("static/js") for k in doc_map), (
+        "static/js 行不应被解析为 pytest 具体路由（前端走 eslint，不映射 test_*.py）。"
+    )
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -407,3 +552,66 @@ def test_end_to_end_drift_on_synthetic_doc_vs_real_code():
     assert routes_in_sync(doc_map, real_code) is False
     missing_in_doc, _, _ = compare_routes(doc_map, real_code)
     assert "utils/security.py" in missing_in_doc
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 复发失败 → 路由/规则更新 台账（纵向可核查）：锁定“台账 = 可核查事实”
+# ══════════════════════════════════════════════════════════════════════════════
+# ROUTING_LEDGER 记录“复发失败 → 路由/规则更新”的对应关系（见 check_routing.py）。
+# 下列用例把它钉成可回归契约：每条登记必须字段完整、其 route_key 命中当前真实路由表，
+# 且经 route_paths 的实际路由与路由表一致——若某路由被删除/改写而台账未同步，本测试即
+# 失败，从而在“路由更新后仍锁定映射”，并让下一评审窗口能按 window 做可比统计。
+
+
+def _full_path_for_route_key(key):
+    """把台账 route_key 还原为 route_paths 可识别的仓库根相对路径。
+
+    FPK 层键（``cmd/`` 、``app/ui/``）直接挂在 ``novel-manager/`` 下；其余为 server
+    相对键，需补 ``novel-manager/app/server/`` 前缀。
+    """
+    if key.startswith(("cmd/", "app/ui/")):
+        return f"novel-manager/{key}"
+    return f"novel-manager/app/server/{key}"
+
+
+def test_ledger_is_non_empty():
+    # 纵向审计台账至少需一条基线登记，否则“可核查”无从谈起。
+    assert ROUTING_LEDGER, "ROUTING_LEDGER 不应为空——至少保留一条基线登记。"
+
+
+def test_ledger_entries_are_well_formed():
+    # 每条登记四个字段均须非空，保证“复发失败 → 规则更新”的对应关系完整可读。
+    for e in ROUTING_LEDGER:
+        assert e.window.strip(), f"台账登记缺少 window：{e}"
+        assert e.recurring_failure.strip(), f"台账登记缺少 recurring_failure：{e}"
+        assert e.rule_update.strip(), f"台账登记缺少 rule_update：{e}"
+        assert e.route_key.strip(), f"台账登记缺少 route_key：{e}"
+
+
+def test_ledger_route_keys_resolve_to_real_routes():
+    # 核心锁：台账引用的每个 route_key 必须命中当前真实路由表。
+    unknown = ledger_route_keys() - known_route_keys()
+    assert not unknown, (
+        f"台账引用了不存在的路由键：{sorted(unknown)}——路由被删除/改名时"
+        "请同步更新 ROUTING_LEDGER（台账须与真实路由一致）。"
+    )
+
+
+def test_ledger_entries_match_live_routing():
+    # 更强的锁：台账 route_key 经 route_paths 实际路由到的测试目标，必须与该键在路由表
+    # 中的登记一致——把台账钉到“活的路由行为”上，路由更新后台账仍锁定映射。
+    route_map = known_route_map()
+    for e in ROUTING_LEDGER:
+        expected = set(route_map[e.route_key])
+        actual = set(route_paths([_full_path_for_route_key(e.route_key)]).test_targets)
+        assert actual == expected, (
+            f"台账键 {e.route_key} 的实际路由 {sorted(actual)} "
+            f"与路由表 {sorted(expected)} 不一致。"
+        )
+
+
+def test_ledger_windows_are_comparable():
+    # window 字段支撑“下一评审窗口可比”：去重窗口非空且可数。
+    windows = ledger_windows()
+    assert windows, "台账应至少含一个落地窗口，供跨窗口可比统计。"
+    assert len(windows) == len(set(windows))  # ledger_windows 已按出现顺序去重

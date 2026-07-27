@@ -9,21 +9,21 @@ import secrets
 import logging
 from functools import wraps
 
-from flask import request, session, g, jsonify, current_app
+from flask import request, session, g, jsonify
 
 logger = logging.getLogger(__name__)
 
 # ─── CSRF 保护 ───────────────────────────────────────────────────────────────
 
 # 不需要 CSRF 验证的方法
-CSRF_EXEMPT_METHODS = frozenset(['GET', 'HEAD', 'OPTIONS'])
+CSRF_EXEMPT_METHODS = frozenset(["GET", "HEAD", "OPTIONS"])
 
 # CSRF Token 的 session key
-CSRF_TOKEN_KEY = '_csrf_token'
+CSRF_TOKEN_KEY = "_csrf_token"
 
 # 请求头名称（前端通过此 Header 或表单字段传递 Token）
-CSRF_HEADER_NAME = 'X-CSRF-Token'
-CSRF_FORM_FIELD = 'csrf_token'
+CSRF_HEADER_NAME = "X-CSRF-Token"
+CSRF_FORM_FIELD = "csrf_token"
 
 
 def generate_csrf_token() -> str:
@@ -59,9 +59,9 @@ def _validate_csrf_token() -> bool:
 # ─── 飞牛网关认证 ─────────────────────────────────────────────────────────────
 
 # 飞牛统一网关注入的认证 Header
-GATEWAY_HEADER_USERID = 'X-Trim-Userid'
-GATEWAY_HEADER_ISADMIN = 'X-Trim-Isadmin'
-GATEWAY_HEADER_USERNAME = 'X-Trim-Username'
+GATEWAY_HEADER_USERID = "X-Trim-Userid"
+GATEWAY_HEADER_ISADMIN = "X-Trim-Isadmin"
+GATEWAY_HEADER_USERNAME = "X-Trim-Username"
 
 
 class GatewayUser:
@@ -77,7 +77,7 @@ class GatewayUser:
         return self.uid is not None
 
     def __repr__(self):
-        return f'<GatewayUser uid={self.uid} username={self.username} admin={self.is_admin}>'
+        return f"<GatewayUser uid={self.uid} username={self.username} admin={self.is_admin}>"
 
 
 def _is_trusted_gateway_source() -> bool:
@@ -93,8 +93,8 @@ def _is_trusted_gateway_source() -> bool:
     可信网关；任何经回退 TCP 端口伪造 ``X-Trim-*`` 头冒充（管理员）的请求都会被判为
     不可信来源，从而不被授予身份。
     """
-    remote_addr = (request.environ.get('REMOTE_ADDR') or '').strip()
-    return remote_addr == ''
+    remote_addr = (request.environ.get("REMOTE_ADDR") or "").strip()
+    return remote_addr == ""
 
 
 def _get_gateway_user() -> GatewayUser:
@@ -109,7 +109,7 @@ def _get_gateway_user() -> GatewayUser:
 
     uid = request.headers.get(GATEWAY_HEADER_USERID)
     username = request.headers.get(GATEWAY_HEADER_USERNAME)
-    is_admin = request.headers.get(GATEWAY_HEADER_ISADMIN, '').lower() == 'true'
+    is_admin = request.headers.get(GATEWAY_HEADER_ISADMIN, "").lower() == "true"
 
     if uid:
         return GatewayUser(uid=uid, username=username, is_admin=is_admin)
@@ -117,6 +117,7 @@ def _get_gateway_user() -> GatewayUser:
 
 
 # ─── 中间件注册 ─────────────────────────────────────────────────────────────────
+
 
 def init_security(app):
     """注册安全中间件到 Flask 应用。
@@ -138,7 +139,7 @@ def init_security(app):
         if dev_mode:
             # 开发模式：模拟管理员身份，不影响本地测试
             g.current_user = GatewayUser(
-                uid='1000', username='dev_admin', is_admin=True
+                uid="1000", username="dev_admin", is_admin=True
             )
         else:
             g.current_user = _get_gateway_user()
@@ -147,48 +148,57 @@ def init_security(app):
         if request.method in CSRF_EXEMPT_METHODS:
             return None
 
+        # DEV_MODE 下完全豁免 CSRF 检查
+        if dev_mode:
+            return None
+
         # 对 API 路由（JSON 请求）执行 CSRF 检查
         # 注意: 飞牛网关在生产环境已提供隔离，CSRF 主要防范同源嵌入攻击
         if not _validate_csrf_token():
             # 已认证用户通过网关访问 API 路由时豁免 CSRF
             # （DELETE/PUT 请求可能无 body，request.is_json 为 False）
             if g.current_user.is_authenticated and (
-                request.is_json or request.path.startswith('/api/')
+                request.is_json or request.path.startswith("/api/")
             ):
                 return None
             # 表单请求必须携带 CSRF Token
-            if not request.is_json and not request.path.startswith('/api/'):
+            if not request.is_json and not request.path.startswith("/api/"):
                 logger.warning(
                     "CSRF token 验证失败: method=%s path=%s",
-                    request.method, request.path
+                    request.method,
+                    request.path,
                 )
-                return jsonify({'error': 'CSRF token 验证失败，请刷新页面重试'}), 403
+                return jsonify({"error": "CSRF token 验证失败，请刷新页面重试"}), 403
 
     @app.context_processor
     def _inject_csrf_token():
         """向模板注入 csrf_token 供表单使用。"""
-        return {'csrf_token': generate_csrf_token}
+        return {"csrf_token": generate_csrf_token}
 
 
 def require_admin(f):
     """装饰器：要求当前用户为管理员。"""
+
     @wraps(f)
     def decorated(*args, **kwargs):
-        user = getattr(g, 'current_user', None)
+        user = getattr(g, "current_user", None)
         if not user or not user.is_authenticated:
-            return jsonify({'error': '未认证，请通过飞牛桌面访问'}), 401
+            return jsonify({"error": "未认证，请通过飞牛桌面访问"}), 401
         if not user.is_admin:
-            return jsonify({'error': '权限不足，需要管理员权限'}), 403
+            return jsonify({"error": "权限不足，需要管理员权限"}), 403
         return f(*args, **kwargs)
+
     return decorated
 
 
 def require_auth(f):
     """装饰器：要求用户已认证（非管理员也可）。"""
+
     @wraps(f)
     def decorated(*args, **kwargs):
-        user = getattr(g, 'current_user', None)
+        user = getattr(g, "current_user", None)
         if not user or not user.is_authenticated:
-            return jsonify({'error': '未认证，请通过飞牛桌面访问'}), 401
+            return jsonify({"error": "未认证，请通过飞牛桌面访问"}), 401
         return f(*args, **kwargs)
+
     return decorated

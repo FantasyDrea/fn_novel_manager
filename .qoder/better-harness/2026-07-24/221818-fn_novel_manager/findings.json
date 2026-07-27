@@ -1,0 +1,116 @@
+{
+  "summary": {
+    "projectName": "NovelManager（书籍管理器）",
+    "locale": "zh-CN",
+    "modelId": "agent-work-loop-v4",
+    "reportContractVersion": 25,
+    "overview": "项目具备扎实的智能体脚手架——AGENTS.md 与 check_routing.py 由 test_check_routing.py 双向锁定为“可执行的检查路由”，doctor/Makefile/三层验证齐备；但本次为会话受限评审（Qoder 会话源禁用，eligibleCount=0，任务级行为均未观测，Learning Capture 维持 Unobserved）。主要缺口集中在交付接收：文档化的 CI 权威门禁因仓库无 git remote 尚未生效，前端 eslint 门禁依赖的配置/清单未纳入版本控制。",
+    "aiAgentPractice": {
+      "inspectedSurfaces": [
+        "Rules",
+        "Workflows"
+      ],
+      "coverageRows": [
+        {
+          "surface": "Rules",
+          "scopes": [
+            "Project"
+          ],
+          "count": 1,
+          "paths": [
+            "AGENTS.md"
+          ]
+        },
+        {
+          "surface": "Workflows",
+          "scopes": [
+            "Project"
+          ],
+          "count": 1,
+          "paths": [
+            ".github/workflows/ci.yml"
+          ]
+        },
+        {
+          "surface": "Custom Agents",
+          "scopes": [
+            "Project"
+          ],
+          "count": 0
+        }
+      ]
+    },
+    "assignmentSummaries": [],
+    "dimensions": [
+      {
+        "id": "task-understanding",
+        "label": "任务理解",
+        "score": 76,
+        "summary": "AGENTS.md 提供清晰的意图/边界与 owner 路由，第五节路由表与 check_routing.py 由 test_check_routing.py 双向锁定为可执行事实；任务级实际行为因零会话未观测。",
+        "findingRefs": []
+      },
+      {
+        "id": "controlled-execution",
+        "label": "可控执行",
+        "score": 72,
+        "summary": "doctor.py、Makefile、run_dev.py 与 cmd/main 声明了可复现的启动与操作面，FPK 权限/资源边界明确；均为静态声明、未执行且无会话使用证据。",
+        "findingRefs": []
+      },
+      {
+        "id": "change-validation",
+        "label": "改动验证",
+        "score": 70,
+        "summary": "受影响检查路由由纯函数 check_routing.py + 12 个测试文件覆盖高风险区并被测试锁定，失败输出可操作；但前端 eslint 门禁的配置/依赖未纳入版本控制，对本次改动的 static/js 复现存在缺口，且无执行结果。",
+        "findingRefs": [
+          "untracked-eslint-gate-config"
+        ]
+      },
+      {
+        "id": "reliable-delivery",
+        "label": "可靠交付",
+        "score": 48,
+        "summary": "回滚/恢复与高危审批机制存在（升级备份+完整性校验、卸载删数据闸门、require_admin），但文档化的权威接收门禁（CI required status check）因无 git remote 尚未生效，本地 pre-commit 可选且可绕过，未构成强制关卡。",
+        "findingRefs": [
+          "ci-gate-not-enforced"
+        ]
+      },
+      {
+        "id": "learning-capture",
+        "label": "经验沉淀",
+        "score": 45,
+        "summary": "项目设计了少见的学习机制（ROUTING_LEDGER 台账 + 文档-代码漂移守护），但成效属 Unobserved：会话源禁用致 eligibleCount=0、仅单一窗口，重复工作检测与跨窗口成效比较均不可得（该证据缺口留在评审边界，未作为发现）。",
+        "findingRefs": []
+      }
+    ]
+  },
+  "findings": [
+    {
+      "id": "ci-gate-not-enforced",
+      "title": "变更接收缺少强制门禁：文档化的 CI 权威关卡当前不生效",
+      "severity": "Medium",
+      "reason": "事实：仓库已将 CI 门禁 job `high-risk gate (make check-all)`（.github/workflows/ci.yml）与 ruleset 模板 .github/rulesets/require-high-risk-gate.json 纳入版本控制，AGENTS.md 第五节亦将 CI 定位为“权威变更接收门禁”；但 `git remote -v` 为空、当前分支 master、仅 5 次提交。推断：无 git remote 时 GitHub Actions 从未运行、required status check 无法生效，而本地 pre-commit 是可选门禁且可被 `--no-verify`/`NM_SKIP_CHECKS=1` 绕过、工具缺失时降级放行——因此当前没有任何机制性关卡能阻止未通过 lint/测试的变更进入默认分支。owner：仓库 remote 接入 + GitHub 分支保护/ruleset 导入（AGENTS.md 第五节已给出步骤）。不确定性：远端配置在本地不可观测（Unobserved），且提交历史显示作者正逐步把门禁纳入版本控制，接入 remote 后此缺口即可闭合。",
+      "expectedOutput": [
+        "让下一位操作者拥有一个已生效、可核对的变更接收关卡：默认分支上 CI job `high-risk gate (make check-all)` 为 Required status check，并可用 AGENTS.md 记录的 gh api 命令核实。"
+      ],
+      "expectedArtifact": "Repository ruleset / branch protection",
+      "aiFixPrompt": "/better-harness fix this issue\n\n确认这是否为有意的待办：项目已把 CI 门禁（ci.yml 的 `high-risk gate (make check-all)`）与 ruleset 模板 `.github/rulesets/require-high-risk-gate.json` 纳入版本控制，但仓库尚无 git remote。按 AGENTS.md 第五节既有指引落地强制力（以下均为需单独授权的外部/仓库配置动作，未授权勿执行）：配置 GitHub remote 并推送 → 经 `Settings → Rules → Import a ruleset` 或 `gh api` 导入该 ruleset → 在默认分支 master 将必需状态检查设为 `high-risk gate (make check-all)`。若当前无意接入远端，请在 AGENTS.md 明确记录“门禁暂为本地设计、CI 未生效”。\n\n## Validation\n\n- `git remote -v` 显示已配置远端\n- 按 AGENTS.md 第五节记录的 `gh api repos/{owner}/{repo}/rulesets --jq '.[].name'` 能查到 `high-risk gate (make check-all)` 为必需状态检查\n- 触发一次 push/PR，确认该 CI job 运行并在失败时阻断合并",
+      "dimensionRefs": [
+        "reliable-delivery"
+      ]
+    },
+    {
+      "id": "untracked-eslint-gate-config",
+      "title": "eslint 门禁的配置与依赖清单未纳入版本控制，clean checkout / CI 无法复现前端检查",
+      "severity": "Medium",
+      "reason": "事实：`git ls-files` 对 novel-manager/app/server/eslint.config.mjs 与 package.json 均返回空、git status 标记为未跟踪（??）；而本次 diff 修改了 static/js/pages/reader.js 与 upload.js——正是该 eslint 门禁声称覆盖的文件。CI（ci.yml 第 85–92 行）先 `npm install`（依赖 package.json）再 `make lint-js`（依赖 eslint.config.mjs），run_checks.py 在 node_modules 缺失时对 eslint 降级跳过。推断：在 fresh clone / CI 运行器上这两个未跟踪文件不存在，eslint 门禁将无法安装/运行并静默降级为跳过，本次改动的前端脚本随之不被检查。owner：版本控制（`git add` 后随本次改动提交两个文件）。不确定性：二者可能只是待提交状态；但在当前工作树的可观测状态下确为未跟踪。",
+      "expectedOutput": [
+        "让 eslint 门禁在 clean checkout 上可复现：eslint.config.mjs 与 package.json 被 git 跟踪，使 CI 的 npm install + make lint-js 能真正对 static/js 运行文档化的前端检查。"
+      ],
+      "expectedArtifact": "Version-controlled config",
+      "aiFixPrompt": "/better-harness fix this issue\n\n将前端 eslint 门禁所依赖的两个未跟踪文件纳入版本控制：`novel-manager/app/server/eslint.config.mjs` 与 `novel-manager/app/server/package.json`（`git add` 后随本次改动一并提交）。二者是 CI `Install JS lint deps`(npm install) 与 `Lint frontend scripts`(make lint-js) 步骤、以及本地 `make lint-js` 运行 eslint 的前提；未纳入版本控制时，clean checkout / CI 上 eslint 会因缺配置/依赖而降级跳过，本次改动的 static/js（reader.js、upload.js）将不被检查。\n\n## Validation\n\n- `git ls-files -- novel-manager/app/server/eslint.config.mjs novel-manager/app/server/package.json` 两者均被列出\n- 在 server 目录 `npm install` 后 `make lint-js` 能对 static/js 实际运行 eslint（非降级跳过）",
+      "dimensionRefs": [
+        "change-validation"
+      ]
+    }
+  ]
+}

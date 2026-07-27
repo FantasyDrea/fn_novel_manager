@@ -74,12 +74,12 @@
   {# ---- 内容区域 ---- #}
   <div class="reader-content-area" id="reader-content-area">
     <article class="reader-content" id="reader-content" lang="zh-CN">
-      <h1 class="chapter-title">{{ current_chapter.title if current_chapter else '' }}</h1>
-      <div class="chapter-meta">
+      <h1 class="chapter-title" id="chapter-title">{{ current_chapter.title if current_chapter else '' }}</h1>
+      <div class="chapter-meta" id="chapter-meta">
         {% if current_chapter and current_chapter.word_count %}
         <span class="chapter-meta-item">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
-          {{ current_chapter.word_count }} 字
+          <span id="chapter-word-count">{{ current_chapter.word_count }} 字</span>
         </span>
         {% endif %}
         <span class="chapter-meta-item">
@@ -93,7 +93,9 @@
           {% endif %}
         </span>
       </div>
+      <div class="chapter-body" id="chapter-body">
       {{ current_chapter.content|safe_content if current_chapter and current_chapter.content else '' }}
+      </div>
     </article>
   </div>
 

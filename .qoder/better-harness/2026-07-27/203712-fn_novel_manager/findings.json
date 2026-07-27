@@ -1,0 +1,162 @@
+{
+  "summary": {
+    "projectName": "fn_novel_manager",
+    "locale": "zh-CN",
+    "modelId": "agent-work-loop-v4",
+    "reportContractVersion": 25,
+    "overview": "项目具备少见的文档-代码双向自锁检查路由（AGENTS.md 第五节 ↔ check_routing.py ↔ 自守护测试），但权威门禁因仓库无远端而零强制力，约 3770 行核心未提交变更正处于该窗口；模板路由盲区、生产日志可见性与 books.py 路由收敛过窄进一步削弱改动验证的相关性。",
+    "aiAgentPractice": {
+      "inspectedSurfaces": [
+        "Rules",
+        "Workflows"
+      ],
+      "coverageRows": [
+        {
+          "surface": "Rules",
+          "scopes": [
+            "Project"
+          ],
+          "count": 1,
+          "paths": [
+            "AGENTS.md"
+          ]
+        },
+        {
+          "surface": "Workflows",
+          "scopes": [
+            "Project"
+          ],
+          "count": 1,
+          "paths": [
+            ".github/workflows/ci.yml"
+          ]
+        },
+        {
+          "surface": "Custom Agents",
+          "scopes": [
+            "Project"
+          ],
+          "count": 0
+        }
+      ]
+    },
+    "assignmentSummaries": [],
+    "dimensions": [
+      {
+        "id": "task-understanding",
+        "label": "任务理解",
+        "score": 72,
+        "summary": "AGENTS.md 提供入口、目录职责、四个高风险区与可执行的“改动 X→跑 Y”路由表，且由 check_routing.py 单一事实来源与 tests/test_check_routing.py 锁定漂移，上下文地图质量高。但本窗口会话侧零任务级证据（来源根部分禁用/缺失），路由表被实际使用与生效均未观测，评分止步于静态接线证据。",
+        "findingRefs": []
+      },
+      {
+        "id": "controlled-execution",
+        "label": "可控执行",
+        "score": 65,
+        "summary": "run_dev.py、make doctor、Makefile 分层入口与 conftest 隔离齐备，属已接线的受支持操作面；但本窗口无任何执行证据（doctor/pre-commit 安装状态未验证），且一个已启用的浏览器控制 MCP 插件没有任何文档化使用工作流。",
+        "findingRefs": [
+          "enabled-mcp-plugin-undocumented"
+        ]
+      },
+      {
+        "id": "change-validation",
+        "label": "改动验证",
+        "score": 60,
+        "summary": "分层检查设计完备：ratchet lint（ruff+eslint）、路由化 pytest、node:test+jsdom 行为用例与 make check-all 全量回退。但三处已核验的相关性缺口削弱其覆盖：模板/CSS 改动被路由判为忽略、生产日志级别 WARNING 使上传链定位日志不可见、routes/books.py 路由收敛窄于其职责面；且本窗口无检查执行证据（分析器观察到用户提及 make test 但未见匹配执行）。",
+        "findingRefs": [
+          "template-routing-blind-spot",
+          "prod-log-level-hides-upload-diagnostics",
+          "books-route-narrower-than-file"
+        ]
+      },
+      {
+        "id": "reliable-delivery",
+        "label": "可靠交付",
+        "score": 45,
+        "summary": "接收边界目前只存在于文档与未接入远端的 CI 定义中：仓库无 git remote（已核验），ci.yml 从未运行，“high-risk gate (make check-all)”未成为必需状态检查，变更接收完全依赖本地自律。生命周期数据闸门（升级备份/卸载删数据）有 test_lifecycle_guard.py 建档路由，属已接线的恢复机制，但未见演练证据。",
+        "findingRefs": [
+          "acceptance-gate-not-enforced"
+        ]
+      },
+      {
+        "id": "learning-capture",
+        "label": "经验沉淀",
+        "score": 55,
+        "summary": "ROUTING_LEDGER 复发失败台账与路由表同居单一事实来源并由测试校验 route_key 真实性，构成已接线的沉淀载体（2026-07 窗口已有条目）。但零会话证据（来源根部分禁用/缺失、无标准化事件）使检索、应用与后效均不可评估，且尚无晚于台账窗口的可比后续窗口，成效待验。",
+        "findingRefs": []
+      }
+    ]
+  },
+  "findings": [
+    {
+      "id": "acceptance-gate-not-enforced",
+      "title": "约 3770 行核心变更没有任何可强制的接收门禁",
+      "severity": "High",
+      "reason": "事实：仓库无 git remote（git remote -v 已执行、输出为空），ci.yml 与 ruleset 模板虽已版本化且三处权威名称一致（jobs.gate.name = ruleset context = AGENTS.md 引用），但 CI 从未运行、“high-risk gate (make check-all)”未成为必需状态检查。当前未提交的 critical 级 diff（33 文件/约 3770 行，含上传两阶段端点族、安全工具与前端交互重写）的接收只依赖本地 make check 与可选 pre-commit，没有任何机制能阻断一次不跑检查的提交。推断：AGENTS.md 第五节声明这是有意的 CI-就绪设计并给出三步激活待办，故非疏漏，而是已文档化的缺口正在承载超额风险。不确定性：本地钩子是否已安装、本地检查是否被实际执行均未验证。",
+      "expectedOutput": [
+        "默认分支 master 上“high-risk gate (make check-all)”成为必需状态检查；在激活前，当前核心 diff 的接收以本地 make check-all 通过记录为前置条件。"
+      ],
+      "expectedArtifact": "远端门禁配置",
+      "aiFixPrompt": "/better-harness fix this issue\n\n按 AGENTS.md 第五节既有三步待办激活远端门禁：①配置 GitHub remote 并推送；②经 Settings → Rules 导入 .github/rulesets/require-high-risk-gate.json；③在默认分支 master 将“high-risk gate (make check-all)”勾选为必需状态检查。注意：配置 remote、推送与导入 ruleset 均为外部写操作，须先获得用户单独授权。激活前的最小过渡措施（本地即可）：在 novel-manager/app/server 运行 make install-hooks 安装 pre-commit，并留存一次 make check-all 通过输出作为当前大型核心 diff 的接收前置。\n\n## Validation\n\n- 激活后：gh api repos/{owner}/{repo}/rulesets --jq '.[].name' 能查到该 ruleset\n- 过渡期：在 novel-manager/app/server 运行 make check-all 并留存通过输出",
+      "dimensionRefs": [
+        "reliable-delivery"
+      ]
+    },
+    {
+      "id": "template-routing-blind-spot",
+      "title": "模板与 CSS 改动不会触发任何自动检查",
+      "severity": "Medium",
+      "reason": "事实：check_routing.py 的 _decide_server 兜底分支把 templates/*.html 与 CSS 改动一律判为 ignore（“非测试相关（server）”），本次 diff 中 upload.html（+105，两阶段上传 UI）、reader.html、index.html 与 3 个 CSS 文件的改动在 make check / pre-commit / CI 路由层零反应。推断：前端行为测试（tests/js/*.mjs）用 jsdom 自建 DOM，与真实模板的 id/结构没有机械同步校验，模板与 JS 的选择器契约漂移只能靠手测发现。不确定性：mjs 测试是否复制了模板片段未逐行核验。",
+      "expectedOutput": [
+        "模板改动经 make check 能触发对应页面的行为用例或契约检查，模板-JS 选择器漂移不再仅靠手测发现。"
+      ],
+      "expectedArtifact": "路由规则与测试",
+      "aiFixPrompt": "/better-harness fix this issue\n\n消除模板路由盲区，保持既有路由表“单一事实来源”约定：在 novel-manager/app/server/scripts/check_routing.py 中把 templates/upload.html、templates/reader.html 等已有 node:test 建档页面的模板路由到对应 tests/js/*.mjs 行为用例（或新增轻量“模板选择器契约”检查）；未建档模板至少路由为提示级决策而非 ignore。同步更新 tests/test_check_routing.py 的映射断言，并按约定在 AGENTS.md 第五节路由表登记新行、在 ROUTING_LEDGER 追加条目。\n\n## Validation\n\n- 在 novel-manager/app/server 运行 .venv/Scripts/python.exe -m pytest tests/test_check_routing.py\n- 运行 make list-checks 确认模板改动给出非 ignore 决策",
+      "dimensionRefs": [
+        "change-validation"
+      ]
+    },
+    {
+      "id": "prod-log-level-hides-upload-diagnostics",
+      "title": "生产日志级别 WARNING 使上传链定位日志整体不可见",
+      "severity": "Medium",
+      "reason": "事实：app.py 的 _configure_logging 在非 DEV_MODE 时将 root 级别设为 WARNING（源码已核验），而上传链两侧（routes/books.py 与 services/upload_service.py 各约 15 处日志）的关键决策日志——编码探测、临时文件落盘、EPUB 跳章原因、丢弃前导文本——均为 info/debug 级。推断：生产环境用户报“分章错误/上传确认失败”时只能看到失败结果，看不到决策分支；且全链无 upload-id 等关联标识，多文件并发上传时日志行无法归组。不确定性：gunicorn 对 stderr 的实际捕获与落盘路径未运行验证。",
+      "expectedOutput": [
+        "生产环境上传失败时，日志可按 upload-id 归组并还原编码探测、分章与确认各决策分支。"
+      ],
+      "expectedArtifact": "日志配置",
+      "aiFixPrompt": "/better-harness fix this issue\n\n在 novel-manager/app/server/app.py 的 _configure_logging 中为上传链放开可见性：为 logging.getLogger('novel-manager.app.server.services.upload_service') 与 routes.books 对应 logger 在生产单独设 INFO（或将生产默认级别放宽至 INFO 并保留第三方库 WARNING 抑制）；在上传端点入口生成一次性 upload-id 并贯穿两阶段上传（upload-preview → upload-confirm）日志。改动 routes/books.py 与 upload_service.py 后按路由表运行对应测试。\n\n## Validation\n\n- 在 novel-manager/app/server 运行 .venv/Scripts/python.exe -m pytest tests/test_upload_validation.py tests/test_chapter_split.py\n- 本地以非 DEV_MODE 启动一次，确认上传链 INFO 行携带 upload-id 输出到 stderr",
+      "dimensionRefs": [
+        "change-validation"
+      ]
+    },
+    {
+      "id": "books-route-narrower-than-file",
+      "title": "routes/books.py 的检查路由窄于其实际职责面",
+      "severity": "Medium",
+      "reason": "事实：check_routing.py 的 SPECIFIC_ROUTES 将整个 routes/books.py 收敛为仅 tests/test_upload_validation.py（ROUTING_LEDGER 2026-07 条目：为解决“回退全量太慢”而收敛），而该文件同时承载书籍 CRUD、require_admin 删除鉴权等非上传职责，tests/ 目录未见 books CRUD 端点级回归文件。推断：改动非上传部分时 make check 只跑上传校验用例并绿灯通过，产生“检查已通过”的虚假信号，与路由表自述的“保守优先”原则相悖。不确定性：test_upload_validation.py 的实际断言范围未逐行核验。",
+      "expectedOutput": [
+        "routes/books.py 的任何改动经 make check 都能命中覆盖其实际职责面的检查，不再出现非上传改动仅跑上传校验的虚假绿灯。"
+      ],
+      "expectedArtifact": "测试与路由规则",
+      "aiFixPrompt": "/better-harness fix this issue\n\n二选一收敛该虚假绿灯：方案 A（推荐）：为 routes/books.py 的非上传端点（CRUD、require_admin 删除）补端到端回归用例（参照 tests/test_progress.py 范式），并把新用例加入 SPECIFIC_ROUTES[\"routes/books.py\"]；方案 B：将 routes/books.py 从 SPECIFIC_ROUTES 移除以恢复保守回退全量。任一方案均须在 check_routing.py 的 ROUTING_LEDGER 追加订正条目（沿用真实 route_key \"routes/books.py\"），并同步 AGENTS.md 第五节与 tests/test_check_routing.py。\n\n## Validation\n\n- 在 novel-manager/app/server 运行 .venv/Scripts/python.exe -m pytest tests/test_check_routing.py\n- 运行 make list-checks 确认 routes/books.py 的决策与新覆盖面一致",
+      "dimensionRefs": [
+        "change-validation"
+      ]
+    },
+    {
+      "id": "enabled-mcp-plugin-undocumented",
+      "title": "已启用的浏览器控制 MCP 插件没有任何使用工作流",
+      "severity": "Low",
+      "reason": "事实：.qoder/settings.json 启用了 chrome-devtools-mcp@qoder-marketplace（具页面导航、脚本执行等外向能力），但 AGENTS.md 全文未提及该插件服务于哪个工作流、何时使用、输入输出与边界；项目资产信封对其计数为 0（提供方口径事实，原因未定）。推断：配置存在不代表被使用；缺少使用指引使该能力既不可发现，也未经最小权限评估。不确定性：插件的真实能力清单未核实（插件缓存未授权）。",
+      "expectedOutput": [
+        "该浏览器控制能力要么有一行可发现的使用工作流，要么被明确禁用，不再游离于治理之外。"
+      ],
+      "expectedArtifact": "文档",
+      "aiFixPrompt": "/better-harness fix this issue\n\n为已启用的 chrome-devtools-mcp 插件补最小使用契约：先与用户确认其用途（如前端 upload/reader 页面调试或手测）。若确用：在 AGENTS.md 增补一行说明触发场景（如“上传/阅读器交互手测 → chrome-devtools MCP”）、典型输入输出与边界；若不用：在 .qoder/settings.json 将该项设为 false（改动用户配置前须经用户确认）。\n\n## Validation\n\n- AGENTS.md 包含该插件的用途与触发场景说明，或 .qoder/settings.json 中该插件项已禁用\n- 复跑资产基线时该面的处置与文档一致",
+      "dimensionRefs": [
+        "controlled-execution"
+      ]
+    }
+  ]
+}

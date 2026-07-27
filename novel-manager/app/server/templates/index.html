@@ -395,7 +395,6 @@
   var backdrop = document.getElementById('sidebar-backdrop');
   if (!sidebar || !toggleBtn) return;
 
-  var KEY = 'sidebar_collapsed';
   var NARROW = 640;  // 低于此宽度：空间不够，自动折叠 + overlay 模式展开
 
   function isNarrow() { return window.innerWidth <= NARROW; }
@@ -405,7 +404,6 @@
     sidebar.classList.add('collapsed');
     sidebar.classList.remove('expanded');
     hideBackdrop();
-    if (isNarrow()) localStorage.setItem(KEY, '1');  // 窄屏记偏好
   }
 
   // ── 展开 ──
@@ -418,7 +416,6 @@
       sidebar.classList.add('expanded');
       showBackdrop();
     }
-    if (isNarrow()) localStorage.setItem(KEY, '0');
   }
 
   // ── 遮罩 ──
@@ -482,15 +479,13 @@
     }, 150);
   });
 
-  // ── 初始化：宽屏默认展开，窄屏默认折叠 ──
+  // ── 初始化：宽屏默认展开，窄屏始终折叠 ──
   function init() {
     if (isNarrow()) {
-      // 窄屏：恢复用户偏好，默认折叠
-      if (localStorage.getItem(KEY) !== '0') {
-        sidebar.classList.add('collapsed');
-      }
+      sidebar.classList.add('collapsed');
+      sidebar.classList.remove('expanded');
+      hideBackdrop();
     } else {
-      // 宽屏：始终展开
       sidebar.classList.remove('collapsed', 'expanded');
       hideBackdrop();
     }

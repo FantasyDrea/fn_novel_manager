@@ -1,0 +1,141 @@
+{
+  "summary": {
+    "projectName": "fn_novel_manager",
+    "locale": "zh-CN",
+    "modelId": "agent-work-loop-v4",
+    "reportContractVersion": 25,
+    "overview": "项目具备结构化检查路由与详尽的代理指导，但权威 CI 门禁从未在远端执行，前端变更缺乏行为验证层，会话证据源不可用阻断了学习捕获评估。",
+    "aiAgentPractice": {
+      "inspectedSurfaces": [
+        "Rules",
+        "Workflows"
+      ],
+      "coverageRows": [
+        {
+          "surface": "Rules",
+          "scopes": [
+            "Project"
+          ],
+          "count": 1,
+          "paths": [
+            "AGENTS.md"
+          ]
+        },
+        {
+          "surface": "Workflows",
+          "scopes": [
+            "Project"
+          ],
+          "count": 1,
+          "paths": [
+            ".github/workflows/ci.yml"
+          ]
+        },
+        {
+          "surface": "Skills",
+          "scopes": [
+            "Project"
+          ],
+          "count": 0
+        },
+        {
+          "surface": "MCP",
+          "scopes": [
+            "Project"
+          ],
+          "count": 0
+        },
+        {
+          "surface": "Custom Agents",
+          "scopes": [
+            "Project"
+          ],
+          "count": 0
+        },
+        {
+          "surface": "Hooks",
+          "scopes": [
+            "Project"
+          ],
+          "count": 0
+        }
+      ]
+    },
+    "assignmentSummaries": [],
+    "dimensions": [
+      {
+        "id": "task-understanding",
+        "label": "任务理解",
+        "score": 70,
+        "summary": "AGENTS.md 提供完整的目录职责、高风险区路由和检查命令表，check_routing.py 验证路由表一致性。机制已 Present 且 Wired，但无会话证据确认实际任务中的使用。",
+        "findingRefs": []
+      },
+      {
+        "id": "controlled-execution",
+        "label": "可控执行",
+        "score": 65,
+        "summary": "Makefile 命令表面覆盖 doctor / test / lint / check，run_dev.py 提供 Windows 开发入口，doctor.py 提供环境诊断。命令路由 Present，但无运行时执行证据。",
+        "findingRefs": []
+      },
+      {
+        "id": "change-validation",
+        "label": "改动验证",
+        "score": 60,
+        "summary": "Python 侧有 12 个测试文件和 check_routing.py 受影响路由机制（Wired），但前端 JavaScript（5 源文件 / 0 测试文件）仅由 eslint 静态检查兜底，交互行为未验证。",
+        "findingRefs": [
+          "frontend-js-no-behavior-verification"
+        ]
+      },
+      {
+        "id": "reliable-delivery",
+        "label": "可靠交付",
+        "score": 42,
+        "summary": "CI workflow 定义了 high-risk gate (make check-all) 但仓库无 git remote，门禁从未执行。变更接收无强制验收边界，仅依赖本地可选 pre-commit。",
+        "findingRefs": [
+          "ci-gate-never-enforced"
+        ]
+      },
+      {
+        "id": "learning-capture",
+        "label": "经验沉淀",
+        "score": 35,
+        "summary": "会话源 disabled-source-root，30 天窗口内 0 可用 Episode。无法区分重复工作或验证循环，Learning Capture 三个检查均为 Unobserved。",
+        "findingRefs": []
+      }
+    ]
+  },
+  "findings": [
+    {
+      "id": "ci-gate-never-enforced",
+      "title": "CI 权威门禁从未执行，变更无强制验收边界",
+      "severity": "Medium",
+      "reason": "仓库当前无 git remote（AGENTS.md 第五节自述），.github/workflows/ci.yml 定义的 high-risk gate (make check-all) 从未在远端运行。当前工作区有 33 个变更文件（+2806 行）涉及高风险区（upload_service.py +370/-171、security.py +4、check_routing.py +118/-5），从未经过 CI 强制验证。本地 pre-commit 为可选快速反馈（make install-hooks），不具阻断力。AGENTS.md 明确标注此为'有意的本地/CI-就绪设计'并给出三步激活路径，但在激活前，声称的'权威变更接收门禁'无实际强制效力。",
+      "expectedOutput": [
+        "配置 git remote 使 CI workflow 可被触发执行",
+        "导入 ruleset 或启用 branch protection 使 high-risk gate 成为必需状态检查",
+        "验证失败变更被实际阻断"
+      ],
+      "expectedArtifact": "Repository configuration",
+      "aiFixPrompt": "/better-harness fix this issue\n\n按 AGENTS.md 第五节'激活属需单独授权的外部动作'三步路径，配置 git remote 并激活 CI 门禁的强制力：\n1. 配置 GitHub remote 并推送当前代码\n2. 在 Settings → Rules → Import a ruleset 导入 .github/rulesets/require-high-risk-gate.json\n3. 在默认分支将 high-risk gate (make check-all) 设为必需状态检查\n\n## Validation\n\n- git remote -v 显示有效远端\n- gh api repos/{owner}/{repo}/rulesets --jq '.[].name' 包含 require-high-risk-gate\n- 推送一个故意失败的 pytest 用例，确认 PR 被阻断",
+      "dimensionRefs": [
+        "reliable-delivery"
+      ]
+    },
+    {
+      "id": "frontend-js-no-behavior-verification",
+      "title": "前端 JavaScript 交互变更仅有静态检查，无行为验证",
+      "severity": "Low",
+      "reason": "reader.js (+170/-12) 和 upload.js (+244/-94) 包含拖放上传、进度条、重复检测、阅读翻页等交互逻辑的大规模变更。AGENTS.md 路由表明确 static/js/** 的检查方式为 eslint（非 pytest），项目有 5 个 JS 源文件但 0 个 JS 测试文件。证据包 change-drift 报告 ui-story-snapshot-sync：变更 UI 源文件无对应测试或 fixture。eslint 仅覆盖语法和代码规范，不验证事件处理、DOM 交互或状态流转的行为正确性。",
+      "expectedOutput": [
+        "至少一个 JS 行为测试文件验证前端交互逻辑",
+        "check_routing.py 路由表包含 JS 测试映射",
+        "make check 对 JS 变更自动运行行为测试"
+      ],
+      "expectedArtifact": "Test file",
+      "aiFixPrompt": "/better-harness fix this issue\n\n为 static/js/pages/ 中变更最大的文件添加最小行为验证覆盖。可选策略：\n- 基于 Node.js test runner + jsdom 的轻量单元测试（验证核心函数逻辑）\n- 基于 Playwright 的 E2E 冒烟测试（验证上传拖放和阅读翻页的关键路径）\n\n选择与现有 Python pytest 基础设施协作最小的方案，并将其接入 make check 路由。\n\n## Validation\n\n- 新增至少一个测试文件覆盖 upload.js 或 reader.js 的核心交互逻辑\n- make check 在 JS 文件变更时能路由到该测试\n- 测试能检出一个故意引入的交互逻辑错误",
+      "dimensionRefs": [
+        "change-validation"
+      ]
+    }
+  ]
+}

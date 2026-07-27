@@ -1,0 +1,175 @@
+{
+  "summary": {
+    "projectName": "NovelManager（书籍管理器）",
+    "locale": "zh-CN",
+    "modelId": "agent-work-loop-v4",
+    "reportContractVersion": 25,
+    "overview": "NovelManager 是飞牛 NAS (fnOS) 第三方 FPK 应用；其编码智能体 Harness 在「任务理解」与「改动验证」上基础扎实——AGENTS.md 导航完整、check_routing.py 把「改动→检查」路由沉淀为可回归的单一事实来源、12 个测试覆盖全部标注的高风险区。主要缺口集中在「可靠交付」：作为权威门禁的 CI 高风险套件在当前仓库状态下并未被强制执行（无 remote、ruleset-as-code 模板未提交、分支保护未核对），且前端 JavaScript 面缺少任何自动化检查层。项目未配置 Skills/Commands/Hooks，但因本工作区未启用 Qoder 会话证据（eligibleCount=0），无法观测到重复流程需求，故不据此提出资产缺口；同理，运行时行为与经验沉淀成效均为未观测，全部结论仅基于静态项目与配置证据。",
+    "strengths": [
+      "AGENTS.md 提供完整的任务入口、目录职责表、高风险区标注与「改动→检查」路由导航，是清晰的智能体入口。",
+      "check_routing.py 把「改动→测试」路由沉淀为纯函数单一事实来源，并由 test_check_routing.py 锁定第五节文档表与代码的双向漂移。",
+      "12 个 Python 测试文件覆盖上传/导出/CSRF 鉴权/网关绑定/生命周期数据安全等全部标注的高风险区。",
+      "doctor.py 提供只读的启动前健康检查（依赖/环境变量/端口/数据目录），并被 test_doctor.py 锁定「只产 WARN 不改退出码」的不变量。",
+      "CI 与本地 pre-commit 同源接入 ratchet lint（ruff）与 make check-all 完整套件，门禁设计意图完整。"
+    ],
+    "aiAgentPractice": {
+      "inspectedSurfaces": [
+        "Rules",
+        "Workflows"
+      ],
+      "coverageRows": [
+        {
+          "surface": "Rules",
+          "scopes": [
+            "Project"
+          ],
+          "count": 1,
+          "paths": [
+            "AGENTS.md"
+          ]
+        },
+        {
+          "surface": "Workflows",
+          "scopes": [
+            "Project"
+          ],
+          "count": 1,
+          "paths": [
+            ".github/workflows/ci.yml"
+          ]
+        },
+        {
+          "surface": "Skills",
+          "scopes": [
+            "Project"
+          ],
+          "count": 0
+        },
+        {
+          "surface": "MCP",
+          "scopes": [
+            "Project"
+          ],
+          "count": 0
+        },
+        {
+          "surface": "Hooks",
+          "scopes": [
+            "Project"
+          ],
+          "count": 0
+        },
+        {
+          "surface": "Commands",
+          "scopes": [
+            "Project"
+          ],
+          "count": 0
+        },
+        {
+          "surface": "Custom Agents",
+          "scopes": [
+            "Project"
+          ],
+          "count": 0
+        },
+        {
+          "surface": "Plugins",
+          "scopes": [
+            "Project"
+          ],
+          "count": 0
+        }
+      ]
+    },
+    "assignmentSummaries": [],
+    "dimensions": [
+      {
+        "id": "task-understanding",
+        "label": "任务理解",
+        "score": 78,
+        "summary": "AGENTS.md 提供完整的任务入口、目录职责表、高风险区与「改动→检查」路由导航，并由 test_check_routing.py 让第五节路由表与 check_routing.py 保持双向一致；上下文在声明层完备，实际起步正确性因无会话证据属未观测。",
+        "findingRefs": []
+      },
+      {
+        "id": "controlled-execution",
+        "label": "可控执行",
+        "score": 72,
+        "summary": "Makefile 暴露 test/check/lint/doctor/install-hooks 等命名命令，doctor.py 提供只读启动前健康检查，conftest.py 用临时目录隔离测试；启动与操作面文档清晰，但运行时可跑性与权限边界效果未被观测。",
+        "findingRefs": []
+      },
+      {
+        "id": "change-validation",
+        "label": "改动验证",
+        "score": 74,
+        "summary": "Python 侧「受影响检查路由」是最强能力：12 个测试覆盖全部高风险区，check_routing.py 接入 make check/pre-commit/CI；但前端 JavaScript 面无任何检查层，且测试实际通过状态无执行证据佐证。",
+        "findingRefs": [
+          "ci-high-risk-gate-not-enforced",
+          "frontend-js-no-automated-checks"
+        ]
+      },
+      {
+        "id": "reliable-delivery",
+        "label": "可靠交付",
+        "score": 52,
+        "summary": "生命周期数据安全（卸载删数据、升级备份与完整性）已由 test_lifecycle_guard 建立契约；但作为权威变更接收门禁的 CI 在当前仓库状态下未被强制执行，合并接受路径缺少机械控制点。",
+        "findingRefs": [
+          "ci-high-risk-gate-not-enforced",
+          "ruleset-as-code-untracked"
+        ]
+      },
+      {
+        "id": "learning-capture",
+        "label": "经验沉淀",
+        "score": 40,
+        "summary": "项目已构建 ROUTING_LEDGER 与文档↔代码漂移守护这一有意的闭环载体（Present）；但因 Qoder 会话证据源未启用（eligibleCount=0），其「复发失败被路由收敛」的成效无法跨窗口验证，长期验证暂不适用。",
+        "findingRefs": []
+      }
+    ]
+  },
+  "findings": [
+    {
+      "id": "ci-high-risk-gate-not-enforced",
+      "title": "权威 CI 高风险门禁在当前仓库未被强制执行",
+      "severity": "Medium",
+      "reason": "ci.yml 定义了名为 high-risk gate (make check-all) 的完整高风险套件作业，AGENTS.md 也将其声明为权威变更接收门禁；但其强制力取决于分支保护/Ruleset 配置。仓库自述当前尚无 git remote、分支保护未核对，且 ruleset-as-code 模板尚未提交，因此默认分支的合并与推送目前不会被该门禁机械阻断。本地 pre-commit 又被有意设计为「未装工具即放行」的非阻断降级，两层叠加导致当前不存在任何机械强制点。",
+      "expectedOutput": [
+        "在具备 remote 后，把 CI 作业 high-risk gate (make check-all) 在默认分支的分支保护或 Ruleset 中设为 Required status check，使门禁失败可机械阻断合并。"
+      ],
+      "expectedArtifact": "Config",
+      "aiFixPrompt": "/better-harness fix this issue\n\n在具备 GitHub remote 与管理员权限后，把 CI 作业 `high-risk gate (make check-all)` 在默认分支（master）的 Branch Protection 或 Repository Ruleset 中设为 Required status check；可直接导入仓库内的 ruleset-as-code 模板。此步涉及仓库外的 GitHub 配置，需在获得授权后执行。\n\n## Validation\n\n- `gh api repos/{owner}/{repo}/rulesets --jq '.[].name'` 能查到该必需状态检查\n- 构造一个会使 make check-all 失败的合并请求，确认其无法被合并",
+      "dimensionRefs": [
+        "reliable-delivery",
+        "change-validation"
+      ]
+    },
+    {
+      "id": "ruleset-as-code-untracked",
+      "title": "分支保护的 ruleset-as-code 模板尚未纳入版本控制",
+      "severity": "Low",
+      "reason": "AGENTS.md 把 .github/rulesets/require-high-risk-gate.json 作为「可评审、可回溯」的必需状态检查固化载体来引用，但该文件当前为未跟踪（untracked）状态、尚未提交进仓库。未纳入版本控制意味着它不会随克隆分发、无法被评审或回溯，AGENTS.md 所述「固化为可评审配置」在当前状态下并未实现；变更漂移检查也提示该配置改动缺少 README/文档伴随更新。",
+      "expectedOutput": [
+        "把 .github/rulesets/require-high-risk-gate.json 纳入版本控制并提交，并在 README 补充一行如何导入该 Ruleset 的说明。"
+      ],
+      "expectedArtifact": "Config",
+      "aiFixPrompt": "/better-harness fix this issue\n\n把 `.github/rulesets/require-high-risk-gate.json` 提交进仓库（`git add` 后随常规提交），使其可评审、可回溯并随克隆分发；同时在 README 增加一行「如何将该 ruleset 导入 GitHub Settings → Rules」的指引，消解 config-setup-docs 漂移提示。此为仓库内改动，无需外部授权。\n\n## Validation\n\n- `git ls-files -- .github/rulesets/require-high-risk-gate.json` 能列出该文件\n- README 含导入该 Ruleset 的说明",
+      "dimensionRefs": [
+        "reliable-delivery"
+      ]
+    },
+    {
+      "id": "frontend-js-no-automated-checks",
+      "title": "前端 JavaScript 面缺少任何自动化检查层",
+      "severity": "Medium",
+      "reason": "仓库有 5 个前端 JavaScript 源文件（含承载上传交互的 static/js/pages/upload.js），却没有任何针对它们的 lint、类型检查或测试；ci.yml 与 Makefile 的 ratchet lint 与套件均只覆盖 Python。check_routing.py 还把 static/js/ 归类为「非测试相关」而不路由到任何检查——因此这些前端文件的改动得不到自动化反馈，回归只能靠人工。上传交互属于 AGENTS.md 标注的高风险区，这一空白与 Python 侧的严谨形成不对称。",
+      "expectedOutput": [
+        "为前端 JavaScript 引入最小可行的 lint（如 eslint）与/或针对 upload.js 关键交互的测试，并接入 CI 与 check_routing.py 路由。"
+      ],
+      "expectedArtifact": "Test",
+      "aiFixPrompt": "/better-harness fix this issue\n\n为 `novel-manager/app/server/static/js/` 下的前端脚本引入最小可行的自动化检查：至少加一个 JS linter（如 eslint）配置，优先覆盖承载上传交互的 `static/js/pages/upload.js`；把该检查接入 `.github/workflows/ci.yml`，并在 `scripts/check_routing.py` 为 static/js/ 增加对应路由（或明确记录其检查方式）。\n\n## Validation\n\n- 在 server 目录运行新加的 JS 检查命令能返回通过/失败结果\n- `make check` 或 CI 对 static/js/ 下文件的改动能触发该检查",
+      "dimensionRefs": [
+        "change-validation"
+      ]
+    }
+  ]
+}

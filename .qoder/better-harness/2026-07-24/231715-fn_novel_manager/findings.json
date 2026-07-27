@@ -1,0 +1,151 @@
+{
+  "summary": {
+    "projectName": "NovelManager（书籍管理器）",
+    "locale": "zh-CN",
+    "modelId": "agent-work-loop-v4",
+    "reportContractVersion": 25,
+    "overview": "本次为 session-limited 评审：Qoder 任务回路会话源未启用，30 天窗口内 0 个合格会话，当前任务行为不可观测，结论仅基于静态项目 Harness 证据。最强项是自文档化的「上下文 + 检查路由」闭环——AGENTS.md 第五节的改动→检查映射沉淀为 check_routing.py 纯函数并由 test_check_routing.py 双向自锁，doctor.py 与 Makefile 提供可复现的启动与诊断入口。主要落差在交付与验证末端：权威 CI 变更接收门禁尚无远端强制力（仓库未配 remote、必需状态检查未启用），且本批关键改动动的正是这些门禁载体；前端交互脚本只有 eslint 静态兜底、无行为级测试；本地 lint 门禁在工具缺失时会静默跳过。项目已设计 ROUTING_LEDGER 复发收敛回路，但其成效因会话源未启用而无法验证，该评估空缺保留在证据边界内、不作为缺陷。",
+    "strengths": [
+      "AGENTS.md 第五节「改动→检查」路由沉淀为 check_routing.py 纯函数，并由 test_check_routing.py 双向自锁，形成文档—路由—测试三方一致、可回归的闭环。",
+      "doctor.py 提供只读启动前诊断（Python 版本 / 环境变量 / 数据目录可写 / 依赖 import / 端口 / pre-commit 钩子），Makefile 暴露 test/lint/check/doctor 命名入口，启动可复现且带隔离意识（DEV_MODE、临时数据目录）。",
+      "上传 / 导出 / CSRF 网关 / 生命周期 / 网关 socket 绑定等高风险区均有映射的聚焦 pytest 用例，并设计了 ratchet lint 与 CI 全量套件的门禁分层。"
+    ],
+    "aiAgentPractice": {
+      "inspectedSurfaces": [
+        "Rules",
+        "Workflows"
+      ],
+      "coverageRows": [
+        {
+          "surface": "Rules",
+          "scopes": [
+            "Project"
+          ],
+          "count": 1,
+          "paths": [
+            "AGENTS.md"
+          ]
+        },
+        {
+          "surface": "Workflows",
+          "scopes": [
+            "Project"
+          ],
+          "count": 1,
+          "paths": [
+            ".github/workflows/ci.yml"
+          ]
+        },
+        {
+          "surface": "Custom Agents",
+          "scopes": [
+            "Project"
+          ],
+          "count": 0
+        }
+      ]
+    },
+    "assignmentSummaries": [],
+    "dimensions": [
+      {
+        "id": "task-understanding",
+        "label": "任务理解",
+        "score": 80,
+        "summary": "AGENTS.md 提供任务入口、目录职责、蓝图前缀与四个高风险区；改动→检查路由沉淀为 check_routing.py 并由 test_check_routing.py 自锁，上下文可达、可回归。会话源未启用，实际任务中的应用行为未观测。",
+        "findingRefs": []
+      },
+      {
+        "id": "controlled-execution",
+        "label": "可控执行",
+        "score": 72,
+        "summary": "doctor.py 只读诊断 + Makefile 命名命令 + run_dev.py 提供可复现启动与隔离入口；但 cmd/main 启动前调用 doctor、以及权限 / 网关认证边界均为静态声明，本次未执行核实。",
+        "findingRefs": []
+      },
+      {
+        "id": "change-validation",
+        "label": "改动验证",
+        "score": 56,
+        "summary": "Python 高风险路径映射到聚焦 pytest 且路由可执行；但本批改动的前端脚本只有 eslint 静态检查、无行为测试，且本地 lint 门禁在工具缺失时会静默跳过，最终改动的行为覆盖存在缺口。",
+        "findingRefs": [
+          "frontend-scripts-no-behavior-test",
+          "lint-gate-silent-skip"
+        ]
+      },
+      {
+        "id": "reliable-delivery",
+        "label": "可靠交付",
+        "score": 44,
+        "summary": "升级备份 + PRAGMA 完整性、卸载删数据闸门等恢复 / 高危审批机制有测试；但权威 CI 变更接收门禁当前无远端强制力（未配 remote、必需状态检查未启用），验收依赖本地可选检查。",
+        "findingRefs": [
+          "ci-acceptance-gate-not-enforced",
+          "gate-name-binding-unguarded"
+        ]
+      },
+      {
+        "id": "learning-capture",
+        "label": "经验沉淀",
+        "score": 46,
+        "summary": "项目设计了 ROUTING_LEDGER 复发→规则更新的收敛回路并有自锁测试，闭环意识强；但会话源未启用（0 合格会话），其成效缺少可比窗口，长期有效性目前无法验证，此评估空缺保留在证据边界内。",
+        "findingRefs": []
+      }
+    ]
+  },
+  "findings": [
+    {
+      "id": "ci-acceptance-gate-not-enforced",
+      "title": "权威 CI 变更接收门禁当前没有远端强制力",
+      "severity": "Medium",
+      "reason": "ci.yml 定义了 `high-risk gate (make check-all)` 作为权威变更接收门禁，但仓库尚未配置 git remote，该工作流从未在远端运行，`.github/rulesets/require-high-risk-gate.json` 也未导入、必需状态检查未在默认分支启用（AGENTS.md 已诚实披露这是有意的 CI-就绪设计）。因此当前任何改动只依赖本地、可选的 make check / pre-commit；而本批关键改动恰好修改的正是 ci.yml、Makefile、check_routing.py、run_checks.py 等门禁载体本身，缺少任何远端自动接收核对。这是可靠交付的验收边界现状，而非文档错误。",
+      "expectedOutput": [
+        "默认分支把 `high-risk gate (make check-all)` 设为必需状态检查，使任一 lint / 用例失败即真正阻断变更接收，并可用 gh api 核对到该检查名。"
+      ],
+      "expectedArtifact": "Gate",
+      "aiFixPrompt": "/better-harness fix this issue\n\n权威 CI 变更接收门禁当前没有远端强制力：完成 AGENTS.md 第五节记录的三步激活待办——①配置 GitHub remote 并推送；②经 Settings → Rules → Import a ruleset 或 gh api 导入 .github/rulesets/require-high-risk-gate.json；③在默认分支将 `high-risk gate (make check-all)` 勾选为必需状态检查。以上均为需单独授权的外部动作，未获授权前不要代为执行。\n\n将改动限制在 .github 下的门禁与 ruleset 配置及仓库远端设置，不要修改应用源码或生成报告产物。\n\n## Validation\n\n- 激活后运行 `gh api repos/{owner}/{repo}/branches/{default-branch}/protection/required_status_checks` 确认能查到 `high-risk gate (make check-all)`\n- 本地先运行 `make check-all` 确认完整高风险区套件通过",
+      "dimensionRefs": [
+        "reliable-delivery"
+      ]
+    },
+    {
+      "id": "gate-name-binding-unguarded",
+      "title": "门禁 job 名与必需检查名的一致性没有机械守护",
+      "severity": "Low",
+      "reason": "AGENTS.md 明确要求 ci.yml 的 `jobs.gate.name`（即 `high-risk gate (make check-all)`）必须与分支保护 / ruleset 中精确勾选的必需状态检查名手动保持一致。与「改动→检查」路由表由 test_check_routing.py 自锁不同，这条跨文件不变量没有任何测试或门禁守护；一旦远端门禁激活后有人重命名该 job，必需状态检查会静默失配、权威门禁形同虚设，而本地无任何信号提示。属可靠交付验收绑定的可加固点（当前因未配 remote 尚未触发）。",
+      "expectedOutput": [
+        "一个断言 ci.yml 门禁 job 名与 ruleset 必需检查名字面一致的测试，任一侧被改名即失败，把这条人工同步不变量变为机械守护。"
+      ],
+      "expectedArtifact": "Test",
+      "aiFixPrompt": "/better-harness fix this issue\n\n为门禁名称一致性增加机械守护：沿用 check_routing.py / test_check_routing.py 的自锁思路，新增一个测试，断言 ci.yml 的 jobs.gate.name 与 .github/rulesets/require-high-risk-gate.json 中要求的必需状态检查名字面完全一致，改任一侧即失败。\n\n将改动限制在 novel-manager/app/server/tests 与相关校验脚本，不要修改门禁运行逻辑或生成报告产物。\n\n## Validation\n\n- 运行 `pytest tests/test_check_routing.py`\n- 故意改错其中一侧名称，确认新测试会失败",
+      "dimensionRefs": [
+        "reliable-delivery"
+      ]
+    },
+    {
+      "id": "frontend-scripts-no-behavior-test",
+      "title": "前端交互脚本没有行为级测试，仅有 eslint 静态兜底",
+      "severity": "Medium",
+      "reason": "项目 JavaScript 侧有 5 个源文件、0 个测试文件；check_routing 将 static/js 一律路由到 eslint（静态审计，不映射 pytest）。本批改动的 reader.js 与 upload.js 承载在线阅读与上传交互（拖放 / 进度 / 重复检测，属高风险区 #1 的前端面），但没有任何针对其运行行为的测试用例，eslint 只能发现静态质量问题、无法断言交互行为。此类前端逻辑一旦回归，只能靠人工手测发现。",
+      "expectedOutput": [
+        "reader.js / upload.js 的关键交互获得可运行的行为测试并接入检查路由，使前端逻辑回归能被自动发现，而非仅靠 eslint 与人工手测。"
+      ],
+      "expectedArtifact": "Test",
+      "aiFixPrompt": "/better-harness fix this issue\n\n为前端交互脚本补齐行为层检查：先确认是否已有可复用的内置或已配置前端测试能力，避免重复造轮子；随后为 upload.js / reader.js 的关键交互（上传拖放 / 进度 / 重复检测、阅读器翻页）添加最小的行为测试（引入前端单测运行器并断言核心 DOM / 状态行为），或在 check_routing 为 static/js 增加一条可执行的行为校验路由。\n\n将改动限制在 novel-manager/app/server/static/js 及其测试与 package.json / eslint 配置，不要修改后端源码或生成报告产物。\n\n## Validation\n\n- 运行 `make lint-js` 确认前端静态检查仍通过\n- 运行新增的前端行为测试并确认其覆盖 upload.js 的关键交互",
+      "dimensionRefs": [
+        "change-validation"
+      ]
+    },
+    {
+      "id": "lint-gate-silent-skip",
+      "title": "本地 lint 门禁在工具缺失时会静默跳过",
+      "severity": "Low",
+      "reason": "run_checks.py 的 ratchet lint 在检测到 ruff / eslint 未安装时会打印提示并返回成功（return 0）而非失败。这是有意的降级策略（CI 步骤显式安装依赖，故权威门禁不受影响），但在当前 CI 尚无远端强制力的状态下，本地 make check 是唯一实际可用的门禁；若开发机未安装工具，lint 会被静默略过，使人误以为已跑过门禁。这一降级与门禁未在远端生效叠加，放大了本地漏检的可能。",
+      "expectedOutput": [
+        "工具缺失时本地 lint 降级会给出显式 WARN 且 doctor 将其纳入健康提示，开发者不会再把静默略过误读为门禁已通过。"
+      ],
+      "expectedArtifact": "Script",
+      "aiFixPrompt": "/better-harness fix this issue\n\n让本地 lint 门禁在工具缺失时不再无声略过：在 run_checks.py 的降级分支中，当 ruff / eslint 不可用时至少输出显式 WARN，并让 doctor.py 把「lint 工具是否就绪」纳入非阻塞健康提示，使开发者不会误以为门禁已执行；保留 CI 显式安装依赖的既有行为与 ratchet 语义。\n\n将改动限制在 novel-manager/app/server/scripts/run_checks.py 与 doctor.py，不要改变 ratchet lint 的既有判定或生成报告产物。\n\n## Validation\n\n- 运行 `make check` 确认既有路由与 lint 行为不变\n- 在临时缺少 ruff / eslint 的环境下运行，确认会打印 WARN 而非无声通过",
+      "dimensionRefs": [
+        "change-validation"
+      ]
+    }
+  ]
+}
