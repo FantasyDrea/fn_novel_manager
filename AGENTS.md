@@ -159,18 +159,11 @@
 > 并按 `window` 支撑下一评审窗口对“复发被路由收敛”的可比统计。它是既有路由的**审计线索**，
 > 非新增维度、不绕过既有路由——新增条目请沿用真实 `route_key`。
 >
-> **会话证据缺口与台账复评（Better Loop，已解除）**：上述 `ROUTING_LEDGER` 的“复发失败被路由
-> 收敛”成效此前**无法验证**——Better Loop 分析器曾读到 `eligibleCount = 0`（零会话证据）。
-> **2026-07-28 排查订正**：根因并非“会话源未启用”——Qoder 任务回路会话记录一直存在于
-> `~/.qoder/projects/c-Users-Administrator-Desktop-fn_novel_manager/`（38 个可用会话），真实原因是
-> better-loop 插件缓存的 Windows 工作区 slug 计算保留了盘符冒号（探测路径 `c:-Users-...`，Windows
-> 目录名不允许含 `:`，永不存在），导致 0/5 source roots → `eligibleCount = 0`。已对插件缓存
-> `better-loop/scripts/session-analysis/platforms/qoder.mjs::workspaceToQoderSlug` 打冒号净化补丁
-> （对齐 better-harness 已有修复）；重跑分析器后 `eligibleCount = 38 / analyzedCount = 38 /
-> confidence = High / evidenceMode = session-rich`，达成标志已满足。**注意**：该补丁位于插件缓存，
-> 插件升级可能覆盖；若 `/better-loop` 再次报 `eligibleCount = 0` 且探测 slug 出现 `c:-Users-...`，
-> 按同样方式复补或确认上游已修复。**剩余步骤**：待新会话积累出一个**晚于**台账现有
-> `window`（现为 `2026-07`）的可比窗口后，再复评台账成效并按需在
+> **会话证据缺口与台账复评（Better Loop，已解除，核对日期 2026-07-28）**：Better Loop 会话证据缺口
+> （`eligibleCount = 0`）已定位为插件缓存 Windows slug 冒号缺陷并打补丁修复（现为 38/38、
+> confidence = High），一次性排查史与复补指引已外迁至
+> `.trae/documents/better-loop-session-evidence-history.md`。**剩余步骤**：待新会话积累出一个
+> **晚于**台账现有 `window`（现为 `2026-07`）的可比窗口后，再复评台账成效并按需在
 > `check_routing.py::ROUTING_LEDGER` 追加/订正条目。
 > **本条仅为评审可核查性说明，不改动任何运行时逻辑与路由。**
 
@@ -203,3 +196,4 @@
 - **工具链/Agent 凭证**：真实令牌（如 `GITHUB_TOKEN`）**永不入库、永不写入本文件**。取用优先级：OS 用户级环境变量（`setx` 设置，子进程自动继承）> `gh auth login`（OS 凭据库，`gh auth token` 取出）> 仓库根 `.env.local`（已被 `.gitignore` 忽略的明文兜底）。变量名契约见根目录 `.env.local.example`（已提交，仅占位符）。人与 AI 均不得在输出/日志/提交中回显完整令牌；一旦泄露立即撤销轮换。
 - **测试隔离**：`tests/conftest.py` 使用临时数据目录并置 `DEV_MODE=false`，以分别覆盖“已认证网关用户”与“匿名”两条认证分支。
 - **请勿提交运行时产物**：`app/server/.venv/`、`__pycache__/`、`*.db`、`uploads/`、`library/` 属数据/构建产物。
+- **AI 分析报告不入库**：`.qoder/better-loop/` 与 `.qoder/better-harness/` 下的分析报告不纳入版本控制（`.gitignore` 已整体忽略两目录；`.qoder/settings.json` 不受影响）。既有历史报告已于 2026-07-28 外迁归档至仓库外 `..\fn_novel_manager_reports_archive\`，需回溯旧报告时去该目录或 git 历史查阅；新报告产出后留在本地即可，不要 `git add`。
