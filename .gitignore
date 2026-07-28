@@ -47,6 +47,13 @@ package-lock.json
 # diag_*.py / test_delete.py 等均为硬编码本地路径的一次性诊断脚本，无仓库引用。
 .trae-cn/work/
 
+# ── 一次性临时产物（工具链诊断残留，非项目代码）───────────────────────────────
+# .tmp_*/ 覆盖如 app/server/.tmp_noruff_venv/ 等一次性临时 venv/目录；
+# _tmp_*.json 仅匹配 .qoder/better-harness/ 根下的中间产物，
+# 不影响 .qoder/better-harness/<日期>/ 下有意保留的正式报告目录。
+.tmp_*/
+.qoder/better-harness/_tmp_*.json
+
 # ── 操作系统 / 编辑器杂项 ─────────────────────────────────────────────────────
 .DS_Store
 Thumbs.db

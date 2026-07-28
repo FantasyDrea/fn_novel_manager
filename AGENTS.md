@@ -9,7 +9,7 @@
 - **技术栈**：Python 3.12 + Flask 3（应用工厂 `create_app`）+ Flask-SQLAlchemy + SQLite；生产用 gunicorn，默认端口 5000。
 - **打包信息**：见 `novel-manager/manifest`（`appname=NovelManager`、`version=1.0.0`、`service_port=5000`、`install_dep_apps=python312`、`platform=x86,arm64,armv7`）。
 - **网关接入**：`novel-manager/app/ui/config` 定义桌面入口（`gatewaySocket=app.sock`、`gatewayPrefix=/app/novel`）。
-- **远程仓库**：已配置 `origin = git@github.com:FantasyDrea/fn_novel_manager.git`（Private），`master` 已推送并跟踪 `origin/master`（`git remote -v` / `git branch -vv` 核对于 2026-07-28）；连接方式 SSH over 443（`~/.ssh/config` 已配置 `Port 443`），备用 HTTPS `https://github.com/FantasyDrea/fn_novel_manager.git`；默认分支 `master`。
+- **远程仓库**：已配置 `origin = git@github.com:FantasyDrea/fn_novel_manager.git`（可见性 Public，门禁生效状态以第五节「门禁当前生效状态」权威段落为准），`master` 已推送并跟踪 `origin/master`（`git remote -v` / `git branch -vv` 核对于 2026-07-28）；连接方式 SSH over 443（`~/.ssh/config` 已配置 `Port 443`），备用 HTTPS `https://github.com/FantasyDrea/fn_novel_manager.git`；默认分支 `master`。
 
 ## 二、常用命令
 
@@ -101,6 +101,10 @@
 > `utils/services/routes/models` 下的 `.py` 运行 `ruff check` + `ruff format --check`（ratchet：
 > 只查改动文件，存量债务随触碰逐步偿还，不因历史格式差异卡死提交）；pre-commit 与 CI
 > （`.github/workflows/ci.yml`）同源接入。未装 ruff 的机器降级跳过，一旦就绪即强制执行；
+> **降级不再静默**：凡因依赖缺失被跳过的门禁（ruff / eslint / node:test）都会在
+> `run_checks.py` 运行结束的摘要中显式列出（门禁名 + 跳过原因），默认仅留痕、不影响
+> 退出码；加 `--strict` 后任一门禁因依赖缺失被跳过即返回非零（退出码 3），供 CI /
+> pre-commit 在“依赖必须就绪”的环境按需启用（ratchet 策略与门禁内容均不变）。
 > 全树审计见 `make lint`。
 >
 > **前端 Lint 门禁（eslint，与路由并行）**：`run_checks.py` 会对本次改动中位于 `static/js`
@@ -120,52 +124,25 @@
 > `JS_TEST_ROUTES` 注册（`tests/test_check_routing.py` 会校验路由两端文件真实存在）；
 > 纯展示性脚本可仅走 eslint，无需注册。
 >
-> **门禁当前生效状态（remote 已接入；仓库已改为 Public，②③ 已核实生效，核对日期 2026-07-28）**：本仓库
-> **已配置 git remote**（`origin = git@github.com:FantasyDrea/fn_novel_manager.git`，`master`
-> 已推送并跟踪 `origin/master`），`.github/workflows/ci.yml` 已具备在远端 push / PR 时运行的
-> 条件。三步激活待办的进度：**①配置 GitHub remote 并推送——已完成（2026-07-28 经
-> `git remote -v` / `git branch -vv` 复核）**；②经 `Settings → Rules → Import a ruleset` 或
-> `gh api` 导入 `.github/rulesets/require-high-risk-gate.json`——**已核实生效（2026-07-28）**；
-> ③在默认分支 `master` 将 `high-risk gate (make check-all)` 勾选为必需状态检查——
-> **已核实生效（2026-07-28）**。历经三步阻塞后于 2026-07-28 解除并完成：① 无凭据匿名调用 404；
-> ② fine-grained PAT 无任何仓库访问权仍 404；③ 具管理员权限的 classic PAT 虽 `permissions.admin=true`，
-> 但 Private 仓库受 **GitHub 免费计划**限制，rulesets 与 branch-protection 端点均 403。
-> **解除**：仓库已改为 Public，`GET .../rulesets` 由 403 转 200；随即用 `curl.exe` 直连 REST 执行
-> `POST .../rulesets` 导入模板，返回 HTTP 201，创建 ruleset `id=19844234`、`name=require-high-risk-gate`、
-> `enforcement=active`、`include=~DEFAULT_BRANCH`（即 `master`）、`bypass_actors=[]`。
-> 远端核对：`.[].name` → `require-high-risk-gate`；ruleset 明细
-> `.rules[].parameters.required_status_checks[].context` → `high-risk gate (make check-all)`，与 `ci.yml`
-> 的 `jobs.gate.name` 完全一致。**结论**：②③ 已在默认分支 `master` 生效，`high-risk gate (make check-all)`
-> 现为必需状态检查——CI 失败将真正阻断该分支的 PR / 推送合并；变更前仍建议本地 `make check` 与可选
-> `pre-commit`（见第二节 `make install-hooks`）以提前反馈。
->
-> **门禁权威性（重要）**：CI（`.github/workflows/ci.yml`，push / PR 触发，`make check-all`
-> 忽略路由跑**完整**高风险区套件）设计为**权威变更接收门禁**——任一 lint / 用例失败即应阻断变更接收。
-> **但强制力不由 workflow 文件自身赋予**：GitHub Actions 只负责*运行并上报状态*（成功 / 红叉），
-> 是否真正阻断合并取决于分支保护配置。因此**必须**在默认分支（本仓库当前为 `master`）的
-> **Branch Protection 或 Repository Ruleset** 中，把 CI job **`high-risk gate (make check-all)`**
-> 勾选为 **Required status check（必需状态检查）**。该名称取自 `ci.yml` 的 `jobs.gate.name`
-> （`name: high-risk gate (make check-all)`），是状态检查列表中显示、需精确勾选的**权威名称**；
-> 改此 `name` 须同步更新本处与远端配置。**未启用该必需状态检查时，本门禁不具强制力**——CI 失败
-> 仅显示红叉，PR / 推送仍可被合并，本节所述“阻断变更接收”不成立。此项属**仓库 / 远端配置，
-> workflow 文件无法自证**，需在 GitHub `Settings → Branches`（Branch protection）或
-> `Settings → Rules`（Rulesets）中核对。可选（便于审计）：仓库提供 ruleset-as-code 模板
-> `.github/rulesets/require-high-risk-gate.json`，经 `Settings → Rules → Import a ruleset` 或
-> `gh api` 导入后即把该“必需状态检查”要求固化为可评审、可回溯的配置（不改动、也不依赖 CI 逻辑）。
->
-> **远端核对**（remote 已配置，仓库已 Public；需具管理员权限的凭据。当前状态：**已生效**，见下）：
-> `gh api repos/FantasyDrea/fn_novel_manager/rulesets --jq '.[].name'`（Ruleset 路径）或
-> `gh api repos/FantasyDrea/fn_novel_manager/branches/master/protection/required_status_checks`
-> （Branch protection 路径）应能查到 `high-risk gate (make check-all)`，查不到即门禁未生效。
-> **最近一次核对（2026-07-28）：VERIFIED / 已生效**——仓库改为 Public 后，本机用 `curl.exe` 直连
-> REST（无 `gh`）、以具管理员权限的 classic PAT 完成导入：`POST .../rulesets` 返回 HTTP 201，创建
-> ruleset `id=19844234`。随后核对：`GET .../rulesets` 列出 `name=require-high-risk-gate`、
-> `enforcement=active`、`target=branch`；ruleset 明细 `.rules[].parameters.required_status_checks[].context`
-> = `high-risk gate (make check-all)`、`conditions.ref_name.include=~DEFAULT_BRANCH`。即 ②③ 已在默认分支
-> `master` 生效并可远端核对到该必需状态检查。gh 可用时等价命令：
+> **门禁当前生效状态（单一权威段落，核对日期 2026-07-28）**：仓库已为 **Public**，remote 已接入
+> （`origin = git@github.com:FantasyDrea/fn_novel_manager.git`，`master` 跟踪 `origin/master`）；
+> 默认分支 `master` 上的 Repository Ruleset `require-high-risk-gate`（`id=19844234`、
+> `enforcement=active`、`include=~DEFAULT_BRANCH`、`bypass_actors=[]`）已将 CI job
+> **`high-risk gate (make check-all)`**（`.github/workflows/ci.yml`，push / PR 触发，
+> `make check-all` 忽略路由跑**完整**高风险区套件）设为**必需状态检查**——CI 任一 lint / 用例
+> 失败将真正阻断该分支的 PR / 推送合并。该名称取自 `ci.yml` 的 `jobs.gate.name`
+> （`name: high-risk gate (make check-all)`），是状态检查列表中需精确勾选的**权威名称**，
+> 改此 `name` 须同步更新本处与远端配置。**强制力来自远端 Ruleset / 分支保护配置而非 workflow
+> 文件自身**：远端未勾选该必需状态检查时，CI 失败仅显示红叉、不阻断合并。ruleset-as-code 模板见
+> `.github/rulesets/require-high-risk-gate.json`（经 `Settings → Rules → Import a ruleset` 或
+> `gh api` 导入，把该要求固化为可评审、可回溯的配置）。
+> **远端核对命令**（需具管理员权限凭据，查不到即门禁未生效）：
 > `gh api repos/FantasyDrea/fn_novel_manager/rulesets --jq '.[].name'` → `require-high-risk-gate`；
 > `gh api repos/FantasyDrea/fn_novel_manager/rulesets/19844234 --jq '.rules[].parameters.required_status_checks[].context'`
-> → `high-risk gate (make check-all)`。
+> → `high-risk gate (make check-all)`（Branch protection 等价路径：
+> `gh api repos/FantasyDrea/fn_novel_manager/branches/master/protection/required_status_checks`）。
+> 一次性激活排查史（免费计划 403 限制、curl 导入返回码等）已外迁至
+> `.trae/documents/ruleset-gate-activation-history.md`。
 >
 > 本地 `pre-commit`（`make install-hooks`）为**可选的快速反馈**：按第五节路由只跑受影响子集、
 > 未装不阻断提交，作用是把问题提前到提交前而非取代 CI。`make doctor` 会提示该钩子是否已安装
@@ -178,13 +155,19 @@
 > 并按 `window` 支撑下一评审窗口对“复发被路由收敛”的可比统计。它是既有路由的**审计线索**，
 > 非新增维度、不绕过既有路由——新增条目请沿用真实 `route_key`。
 >
-> **会话证据缺口与台账复评（Better Loop，暂缓）**：上述 `ROUTING_LEDGER` 的“复发失败被路由
-> 收敛”成效**目前无法验证**——Better Loop 回路评审依赖 Qoder 任务回路的会话证据，而该会话源
-> 当前未启用，分析器读到的 `eligibleCount = 0`（零会话证据），只能给出静态项目侧结论，无法对
-> 台账 `window`（现为 `2026-07`）做跨窗口可比统计。**启用 / 复评最小步骤**：①在 Qoder 启用任务
-> 回路会话记录（会话源），使评审可读取历史任务会话；②重跑 Better Loop 分析器（`/better-loop`），
-> 以 `eligibleCount > 0` 为“会话证据已可用”的达成标志；③待新会话积累出一个**晚于**台账现有
-> `window` 的可比窗口后，再复评台账成效并按需在 `check_routing.py::ROUTING_LEDGER` 追加/订正条目。
+> **会话证据缺口与台账复评（Better Loop，已解除）**：上述 `ROUTING_LEDGER` 的“复发失败被路由
+> 收敛”成效此前**无法验证**——Better Loop 分析器曾读到 `eligibleCount = 0`（零会话证据）。
+> **2026-07-28 排查订正**：根因并非“会话源未启用”——Qoder 任务回路会话记录一直存在于
+> `~/.qoder/projects/c-Users-Administrator-Desktop-fn_novel_manager/`（38 个可用会话），真实原因是
+> better-loop 插件缓存的 Windows 工作区 slug 计算保留了盘符冒号（探测路径 `c:-Users-...`，Windows
+> 目录名不允许含 `:`，永不存在），导致 0/5 source roots → `eligibleCount = 0`。已对插件缓存
+> `better-loop/scripts/session-analysis/platforms/qoder.mjs::workspaceToQoderSlug` 打冒号净化补丁
+> （对齐 better-harness 已有修复）；重跑分析器后 `eligibleCount = 38 / analyzedCount = 38 /
+> confidence = High / evidenceMode = session-rich`，达成标志已满足。**注意**：该补丁位于插件缓存，
+> 插件升级可能覆盖；若 `/better-loop` 再次报 `eligibleCount = 0` 且探测 slug 出现 `c:-Users-...`，
+> 按同样方式复补或确认上游已修复。**剩余步骤**：待新会话积累出一个**晚于**台账现有
+> `window`（现为 `2026-07`）的可比窗口后，再复评台账成效并按需在
+> `check_routing.py::ROUTING_LEDGER` 追加/订正条目。
 > **本条仅为评审可核查性说明，不改动任何运行时逻辑与路由。**
 
 | 改动位置 | 运行 / 验证 | 自动路由 |
@@ -197,15 +180,17 @@
 | `utils/security.py`（CSRF / 网关认证） | `pytest tests/test_security.py` | ✅ `make check` |
 | `utils/text_utils.py` | `pytest tests/test_text_utils.py` | ✅ `make check` |
 | `utils/search_utils.py`（关键词拆分/拼音/同义词扩展） | `pytest tests/test_search_utils.py` | ✅ `make check` |
-| `cmd/main` / `app/ui/config`（网关 socket 绑定，见高风险区 #4） | `pytest tests/test_gateway_binding.py` | ✅ `make check` |
+| `app/ui/config`（网关 socket 绑定，见高风险区 #4） | `pytest tests/test_gateway_binding.py` | ✅ `make check` |
+| `cmd/main`（网关 socket 绑定 + 三级端口优先级契约 settings.conf PORT > TRIM_SERVICE_PORT > 5000） | `pytest tests/test_gateway_binding.py tests/test_port_contract.py` | ✅ `make check` |
 | `cmd/uninstall_callback`（卸载删数据闸门）/ `cmd/upgrade_init`（升级备份）/ `cmd/upgrade_callback`（完整性判定） | `pytest tests/test_lifecycle_guard.py`（从脚本提取纯逻辑并断言：`wizard_data_action` 删数据契约、备份/校验同库、integrity 判定字面值） | ✅ `make check` |
+| `novel-manager/manifest`（service_port）/ `cmd/install_callback` / `cmd/config_callback`（端口写入 settings.conf） | `pytest tests/test_port_contract.py`（从清单/脚本/向导提取纯逻辑断言跨文件端口契约：manifest service_port ↔ cmd/main 字面默认 ↔ 回调 PORT= 键与 wizard_port 缺省值） | ✅ `make check` |
 | `scripts/check_routing.py` / `scripts/run_checks.py`（路由载体自守护） | `pytest tests/test_check_routing.py` | ✅ `make check` |
-| `routes/books.py` 上传校验（扩展名/大小/MIME） | `pytest tests/test_upload_validation.py` + 手测 `POST /api/books/upload` | ✅ `make check` |
+| `routes/books.py` 上传校验（扩展名/大小/MIME）+ 授权/删除端点（DELETE /api/books/\<id\> 的 require_admin 接线） | `pytest tests/test_upload_validation.py tests/test_security.py`（后者的 TestBooksDeleteEndpointAuthorization 直接回归真实删除端点的 401/403/200）+ 手测 `POST /api/books/upload` | ✅ `make check` |
 | `static/js/**`（前端脚本，含上传交互 `static/js/pages/upload.js`、阅读器交互 `static/js/pages/reader.js`） | `make lint-js`（eslint 全量审计 static/js）；`make check` 对改动的 `.js` 跑 eslint（ratchet），并对 `JS_TEST_ROUTES` 已建档脚本（upload.js → `tests/js/test_upload.mjs`、reader.js → `tests/js/test_reader.mjs`）跑 node:test 行为用例（全量见 `make test-js`） | ✅ `make check`（eslint + node:test 门禁，非 pytest） |
 | `models/*` 或 `app.py` 迁移逻辑 | 删除测试库后重启，确认 `db.create_all` 与 `_migrate_database` 幂等 | ✅ 回退全量 |
 | `requirements.txt` | 本地 `pip install -r requirements.txt`；生产由 `cmd/main` 按 md5 自动重装 | ✅ 回退全量 |
-| `cmd/*` 其余生命周期脚本（卸载删数据 / 升级备份与完整性脚本已在上表单独建档） | `appcenter-cli` 走安装/升级/卸载全流程，核对 `${TRIM_PKGVAR}/info.log` | ⚠️ 仅提示（需外部工具） |
-| `manifest` / `config/*` / `wizard/*` | `fnpack` 重新打包并走安装向导验证 | ⚠️ 仅提示（需外部工具） |
+| `cmd/*` 其余生命周期脚本（卸载删数据 / 升级备份与完整性 / 端口写入回调已在上表单独建档） | `appcenter-cli` 走安装/升级/卸载全流程，核对 `${TRIM_PKGVAR}/info.log` | ⚠️ 仅提示（需外部工具） |
+| `manifest` 其余字段（service_port 契约已在上表建档）/ `config/*` / `wizard/*` | `fnpack` 重新打包并走安装向导验证 | ⚠️ 仅提示（需外部工具） |
 
 ## 六、约定与注意事项
 

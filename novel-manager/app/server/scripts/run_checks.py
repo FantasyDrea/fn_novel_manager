@@ -10,6 +10,7 @@
     .venv/Scripts/python.exe scripts/run_checks.py --list     # 只打印路由，不运行
     .venv/Scripts/python.exe scripts/run_checks.py --all      # 忽略路由，跑完整套件
     .venv/Scripts/python.exe scripts/run_checks.py --lint-only  # 只跑改动文件的 ruff 门禁
+    .venv/Scripts/python.exe scripts/run_checks.py --strict  # 依赖缺失导致门禁被跳过即非零退出
     .venv/Scripts/python.exe scripts/run_checks.py --changed utils/security.py ...
 
 路由映射见同目录 ``check_routing.py``（纯函数、可被单测锁定）。本脚本负责：
@@ -17,8 +18,10 @@
 **ratchet** 策略：仅对本次改动、位于 utils/services/routes/models 下的 .py 运行
 ``ruff check`` 与 ``ruff format --check``，使新写/改动的代码保持干净，同时不因存量
 债务卡死提交。前端脚本（static/js 下的 .js）另走 eslint 门禁（目标取 check_routing 的
-``js_lint_targets``），降级策略与 ruff 一致：未装 node/eslint 则跳过。本脚本不改变任何
-业务/运行时行为。
+``js_lint_targets``），降级策略与 ruff 一致：未装 node/eslint 则跳过。所有“因依赖缺失
+被跳过”的门禁都会在运行结束的摘要中显式留痕（门禁名 + 原因）；默认不影响退出码，
+``--strict`` 下任一门禁被如此跳过即返回非零（供 CI / pre-commit 按需启用）。本脚本不
+改变任何业务/运行时行为。
 """
 from __future__ import annotations
 
@@ -151,13 +154,22 @@ def _ruff_available():
     return rc == 0
 
 
-def _lint_changed(changed):
+def _note_skip(skipped, gate, reason):
+    """登记一次“因依赖缺失被跳过”的门禁（供运行结束的摘要与 --strict 使用）。
+
+    仅登记依赖缺失导致的跳过；“本次改动无对应目标”属正常路由结果，不留痕。
+    """
+    if skipped is not None:
+        skipped.append((gate, reason))
+
+
+def _lint_changed(changed, skipped=None):
     """对“本次改动”的源码运行 ruff 静态检查 + 格式检查（ratchet 门禁）。
 
     稳健性策略与 pre-commit 钩子对 pytest 的处理一致：未安装 ruff 的机器不硬阻断
-    （打印提示后跳过），一旦就绪即强制执行；ruff 报告 lint / 格式问题时返回非零，
-    从而阻断提交。只检查位于 utils/services/routes/models 下的改动 .py；无此类改动
-    则直接跳过。
+    （打印提示后跳过，并向 ``skipped`` 留痕），一旦就绪即强制执行；ruff 报告 lint /
+    格式问题时返回非零，从而阻断提交。只检查位于 utils/services/routes/models 下的
+    改动 .py；无此类改动则直接跳过（不留痕）。
     """
     targets = _lint_targets(changed)
     if not targets:
@@ -165,6 +177,7 @@ def _lint_changed(changed):
         return 0
     if not _ruff_available():
         print("[run_checks] 未安装 ruff，跳过静态检查（make test-install 可一并安装）。")
+        _note_skip(skipped, "ruff", "未安装 ruff（make test-install 可一并安装）")
         return 0
     for sub in (["check"], ["format", "--check"]):
         cmd = [sys.executable, "-m", "ruff", *sub, *targets]
@@ -209,20 +222,23 @@ def _eslint_installed():
     return os.path.isfile(os.path.join(_SERVER_DIR, _ESLINT_BIN))
 
 
-def _lint_js(targets):
+def _lint_js(targets, skipped=None):
     """对本次改动的 static/js 前端脚本运行 eslint（最小可行 JS 门禁）。
 
     降级策略与 ruff 一致：无改动目标时直接跳过；未装 node / eslint 的机器打印提示后
-    跳过（返回 0），一旦依赖就绪即强制执行；eslint 报告问题时返回其非零退出码。
+    跳过（返回 0，并向 ``skipped`` 留痕），一旦依赖就绪即强制执行；eslint 报告问题时
+    返回其非零退出码。
     """
     if not targets:
         return 0
     if not _node_available():
         print("[run_checks] 未检测到 node，跳过前端 eslint 检查（安装 Node.js 后生效）。")
+        _note_skip(skipped, "eslint", "未检测到 node（安装 Node.js 后生效）")
         return 0
     if not _eslint_installed():
         print("[run_checks] 未安装 eslint 依赖，跳过前端检查"
               "（在 server 目录运行 `npm install` 后生效）。")
+        _note_skip(skipped, "eslint", "未安装 eslint 依赖（server 目录 `npm install` 后生效）")
         return 0
     cmd = ["node", _ESLINT_BIN, *targets]
     print("[run_checks] 执行：" + " ".join(cmd))
@@ -246,20 +262,22 @@ def _jsdom_installed():
     return os.path.isdir(os.path.join(_SERVER_DIR, "node_modules", "jsdom"))
 
 
-def _run_js_tests(targets):
+def _run_js_tests(targets, skipped=None):
     """对本次改动涉及的前端页面脚本运行 node:test 行为验证。
 
-    降级策略与 eslint / ruff 一致：无目标时跳过；未装 node / jsdom 时打印提示后跳过；
-    测试失败时返回非零退出码，从而阻断提交。
+    降级策略与 eslint / ruff 一致：无目标时跳过；未装 node / jsdom 时打印提示后跳过
+    （并向 ``skipped`` 留痕）；测试失败时返回非零退出码，从而阻断提交。
     """
     if not targets:
         return 0
     if not _node_available():
         print("[run_checks] 未检测到 node，跳过前端行为测试（安装 Node.js 后生效）。")
+        _note_skip(skipped, "node:test", "未检测到 node（安装 Node.js 后生效）")
         return 0
     if not _jsdom_installed():
         print("[run_checks] 未安装 jsdom 依赖，跳过前端行为测试"
               "（在 server 目录运行 `npm install` 后生效）。")
+        _note_skip(skipped, "node:test", "未安装 jsdom 依赖（server 目录 `npm install` 后生效）")
         return 0
     cmd = ["node", "--test", *targets]
     print("[run_checks] 执行：" + " ".join(cmd))
@@ -269,6 +287,27 @@ def _run_js_tests(targets):
             "[run_checks] 前端行为测试未通过——请修复后再提交。",
             file=sys.stderr,
         )
+    return rc
+
+
+def _finish(rc, skipped, strict):
+    """运行结束的统一收尾：打印“被跳过门禁”摘要，并按 --strict 决定退出码。
+
+    - 默认（非 strict）：跳过仅显式留痕，不改变退出码（保持既有降级语义）；
+    - ``--strict``：任一门禁因依赖缺失被跳过即返回非零（退出码 3），供 CI /
+      pre-commit 在“依赖必须就绪”的环境按需启用；
+    - ``rc`` 非零时原样透传（真实失败优先于跳过升级）。
+    """
+    if skipped:
+        print("[run_checks] 摘要——本次因依赖缺失被跳过的门禁：")
+        for gate, reason in skipped:
+            print(f"[run_checks]   - {gate}：{reason}")
+        if strict and rc == 0:
+            print("[run_checks] --strict：存在因依赖缺失被跳过的门禁，退出码置为 3。",
+                  file=sys.stderr)
+            return 3
+        if not strict:
+            print("[run_checks] （默认降级：跳过不影响退出码；CI / pre-commit 可加 --strict 强制依赖就绪。）")
     return rc
 
 
@@ -287,6 +326,9 @@ def main(argv=None):
                         help="只打印路由决策，不运行 pytest。")
     parser.add_argument("--lint-only", action="store_true",
                         help="只运行 lint 门禁（ruff + eslint，对改动文件），不运行 pytest（CI lint 步骤使用）。")
+    parser.add_argument("--strict", action="store_true",
+                        help="任一门禁（ruff / eslint / node:test）因依赖缺失被跳过即返回非零"
+                             "（CI / pre-commit 按需启用；默认仅留痕不影响退出码）。")
     args = parser.parse_args(argv)
 
     # --lint-only：只跑 ratchet lint（CI 独立 lint 步骤 / 手动 `make lint-changed` 使用）。
@@ -295,14 +337,16 @@ def main(argv=None):
         changed = _gather_changed(args)
         if changed is None:
             return 2
-        rc = _lint_changed(changed)
+        skipped = []
+        rc = _lint_changed(changed, skipped)
         if rc != 0:
-            return rc
+            return _finish(rc, skipped, args.strict)
         plan = route_paths(changed)
-        rc = _lint_js(plan.js_lint_targets)
+        rc = _lint_js(plan.js_lint_targets, skipped)
         if rc != 0:
-            return rc
-        return _run_js_tests(plan.js_test_targets)
+            return _finish(rc, skipped, args.strict)
+        rc = _run_js_tests(plan.js_test_targets, skipped)
+        return _finish(rc, skipped, args.strict)
 
     if args.all:
         print("[run_checks] --all：运行完整测试套件")
@@ -321,17 +365,19 @@ def main(argv=None):
     #   - Python：对改动的 utils/services/routes/models 下 .py 跑 ruff（静态 + 格式）；
     #   - 前端：对改动的 static/js 下 .js 跑 eslint（目标取 plan.js_lint_targets）；
     #   - 前端行为：对有专门测试的页面脚本跑 node:test（目标取 plan.js_test_targets）。
-    # --list 为纯干跑，不触发任何实际检查。
+    # --list 为纯干跑，不触发任何实际检查。因依赖缺失被跳过的门禁记入 skipped，
+    # 由 _finish 在运行结束统一留痕（--strict 下升级为非零退出）。
+    skipped = []
     if not args.list_only:
-        lint_rc = _lint_changed(changed)
+        lint_rc = _lint_changed(changed, skipped)
         if lint_rc != 0:
-            return lint_rc
-        js_rc = _lint_js(plan.js_lint_targets)
+            return _finish(lint_rc, skipped, args.strict)
+        js_rc = _lint_js(plan.js_lint_targets, skipped)
         if js_rc != 0:
-            return js_rc
-        js_test_rc = _run_js_tests(plan.js_test_targets)
+            return _finish(js_rc, skipped, args.strict)
+        js_test_rc = _run_js_tests(plan.js_test_targets, skipped)
         if js_test_rc != 0:
-            return js_test_rc
+            return _finish(js_test_rc, skipped, args.strict)
 
     print(describe_plan(plan))
 
@@ -342,8 +388,8 @@ def main(argv=None):
     if pytest_args is None:
         print("[run_checks] 本次改动未映射到任何测试（可能仅涉及文档或打包，"
               "打包类改动请走 fnpack/appcenter-cli）。")
-        return 0
-    return _run_pytest(pytest_args)
+        return _finish(0, skipped, args.strict)
+    return _finish(_run_pytest(pytest_args), skipped, args.strict)
 
 
 if __name__ == "__main__":

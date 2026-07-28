@@ -48,8 +48,14 @@ SPECIFIC_ROUTES = {
         "tests/test_ad_filter.py",
         "tests/test_upload_validation.py",
     ],
-    # 书籍上传路由 _validate_upload_file（扩展名/大小白名单）→ 上传校验直接回归
-    "routes/books.py": ["tests/test_upload_validation.py"],
+    # 书籍路由双闸门：
+    # - 上传校验 _validate_upload_file（扩展名/大小白名单）→ test_upload_validation 直接回归；
+    # - 授权/删除端点（DELETE /api/books/<id> 的 @require_admin 接线）→
+    #   test_security 的 TestBooksDeleteEndpointAuthorization 直接回归。
+    "routes/books.py": [
+        "tests/test_upload_validation.py",
+        "tests/test_security.py",
+    ],
     "utils/ad_filter.py": ["tests/test_ad_filter.py"],
     # 导出（第四节 #2、第五节）：EPUB 构建 → test_epub_builder；
     # 导出服务（EPUB/TXT(zip) 生成与格式分发）另有 test_export 直接回归，两者并跑。
@@ -74,9 +80,25 @@ SPECIFIC_ROUTES = {
 
 # 网关 socket 绑定一致性（AGENTS.md 第四节 #4）：cmd/main 与 app/ui/config 任一处
 # 改动都要同步——两者均映射到 test_gateway_binding.py。键为“FPK 根相对”路径尾。
+# cmd/main 另承载三级端口优先级链（settings.conf PORT > TRIM_SERVICE_PORT > 5000），
+# 故并跑 test_port_contract.py（键在各具体路由表间须唯一，目标合并在此登记）。
 FPK_GATEWAY_ROUTES = {
-    "cmd/main": ["tests/test_gateway_binding.py"],
+    "cmd/main": [
+        "tests/test_gateway_binding.py",
+        "tests/test_port_contract.py",
+    ],
     "app/ui/config": ["tests/test_gateway_binding.py"],
+}
+
+# 打包面跨文件端口一致性契约：manifest 的 service_port 与 cmd/install_callback /
+# cmd/config_callback 写入 settings.conf 的 PORT 键、向导缺省值两端对齐，任一处漂移
+# 即监听错端口或配置覆盖失效——由 test_port_contract.py 从清单/脚本提取纯逻辑断言
+# （同网关绑定/生命周期闸门的做法），缩小“仅提示（需外部工具）”路由的盲区。
+# manifest 键取仓库根相对形式（文档表路径记号须含“/”方可被漂移守护解析）。
+FPK_PORT_ROUTES = {
+    "novel-manager/manifest": ["tests/test_port_contract.py"],
+    "cmd/install_callback": ["tests/test_port_contract.py"],
+    "cmd/config_callback": ["tests/test_port_contract.py"],
 }
 
 # 生命周期数据安全闸门（最高危、不可逆）：卸载删数据 / 升级备份与完整性判定。
@@ -231,13 +253,40 @@ ROUTING_LEDGER: List[LedgerEntry] = [
         ),
         route_key="scripts/check_routing.py",
     ),
+    LedgerEntry(
+        window="2026-07",
+        recurring_failure=(
+            "routes/books.py 的授权/删除端点（DELETE /api/books/<id> 的 require_admin）"
+            "改动仅路由到上传校验用例，授权接线回归在本地检查路由中无直接反馈"
+        ),
+        rule_update=(
+            "test_security 补 TestBooksDeleteEndpointAuthorization 直接回归真实删除端点的"
+            "401/403/200 授权接线，并把 routes/books.py 路由扩为上传校验 + 安全用例双目标"
+        ),
+        route_key="routes/books.py",
+    ),
+    LedgerEntry(
+        window="2026-07",
+        recurring_failure=(
+            "manifest service_port 与 cmd/* 端口写入/三级优先级契约跨文件漂移时，"
+            "路由仅给“需 fnpack/appcenter-cli”提示，无自动化回归，本地检查存在盲区"
+        ),
+        rule_update=(
+            "新增 test_port_contract 从清单/脚本提取纯逻辑断言端口契约"
+            "（settings.conf PORT > TRIM_SERVICE_PORT > 5000），并把 manifest 与"
+            "cmd/install_callback、cmd/config_callback 由打包提示收敛为具体路由，"
+            "cmd/main 并跑网关绑定 + 端口契约双目标"
+        ),
+        route_key="novel-manager/manifest",
+    ),
 ]
 
 
 def known_route_map() -> Dict[str, List[str]]:
-    """当前所有“具体路由”键 → 测试目标（三张具体路由表的并集）。"""
+    """当前所有“具体路由”键 → 测试目标（四张具体路由表的并集）。"""
     merged: Dict[str, List[str]] = {}
-    for table in (SPECIFIC_ROUTES, FPK_GATEWAY_ROUTES, FPK_LIFECYCLE_ROUTES):
+    for table in (SPECIFIC_ROUTES, FPK_GATEWAY_ROUTES, FPK_LIFECYCLE_ROUTES,
+                  FPK_PORT_ROUTES):
         for key, targets in table.items():
             merged[key] = list(targets)
     return merged
@@ -338,16 +387,21 @@ def _decide_server(path: str, srel: str) -> Decision:
 
 
 def _decide_fpk(path: str, norm: str) -> Decision:
-    # 网关 socket 绑定一致性
+    # 网关 socket 绑定一致性（cmd/main 另含端口优先级契约，目标已合并登记）
     for tail, targets in FPK_GATEWAY_ROUTES.items():
         if _suffix_match(norm, tail):
             return Decision(path, KIND_SPECIFIC, list(targets),
-                            "网关绑定一致性 → tests/test_gateway_binding.py")
+                            f"网关绑定/端口契约 → {', '.join(targets)}")
     # 生命周期数据安全闸门（卸载删数据 / 升级备份与完整性判定）
     for tail, targets in FPK_LIFECYCLE_ROUTES.items():
         if _suffix_match(norm, tail):
             return Decision(path, KIND_SPECIFIC, list(targets),
                             "生命周期数据安全闸门 → tests/test_lifecycle_guard.py")
+    # 打包面端口一致性契约（manifest service_port ↔ cmd/* 端口写入/优先级）
+    for tail, targets in FPK_PORT_ROUTES.items():
+        if _suffix_match(norm, tail):
+            return Decision(path, KIND_SPECIFIC, list(targets),
+                            "打包端口契约 → tests/test_port_contract.py")
     # 其余生命周期脚本：需 appcenter-cli 全流程，无自动化测试
     if norm.startswith("cmd/") or "/cmd/" in norm:
         return Decision(path, KIND_PACKAGING, [], "生命周期脚本 → 需 appcenter-cli 安装/升级/卸载全流程")

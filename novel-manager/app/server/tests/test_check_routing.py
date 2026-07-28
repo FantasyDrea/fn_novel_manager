@@ -23,6 +23,7 @@ _AGENTS_MD = os.path.join(_REPO_ROOT, "AGENTS.md")
 from check_routing import (  # noqa: E402
     FPK_GATEWAY_ROUTES,
     FPK_LIFECYCLE_ROUTES,
+    FPK_PORT_ROUTES,
     JS_TEST_ROUTES,
     KIND_JS_LINT,
     KIND_JS_TEST,
@@ -63,11 +64,13 @@ def test_ad_filter_routes_to_ad_filter_test():
     assert _targets("novel-manager/app/server/utils/ad_filter.py") == {"tests/test_ad_filter.py"}
 
 
-def test_routes_books_routes_to_upload_validation():
-    # 第四节 #1 / 第五节：routes/books.py 的上传校验（_validate_upload_file）
-    # 已有直接回归用例，故改为映射到 test_upload_validation，而非回退全量。
+def test_routes_books_routes_to_upload_validation_and_security():
+    # 第四节 #1/#3 / 第五节：routes/books.py 双闸门——上传校验（_validate_upload_file）
+    # 由 test_upload_validation 直接回归；授权/删除端点（DELETE /api/books/<id> 的
+    # @require_admin 接线）由 test_security 的 TestBooksDeleteEndpointAuthorization
+    # 直接回归，两者并跑而非回退全量。
     t = "novel-manager/app/server/routes/books.py"
-    assert _targets(t) == {"tests/test_upload_validation.py"}
+    assert _targets(t) == {"tests/test_upload_validation.py", "tests/test_security.py"}
     assert _mode(t) == "targeted"
 
 
@@ -104,9 +107,13 @@ def test_search_utils_routes_to_search_utils_test():
     assert _targets("novel-manager/app/server/utils/search_utils.py") == {"tests/test_search_utils.py"}
 
 
-def test_cmd_main_routes_to_gateway_binding_test():
-    # 网关 socket 绑定一致性（第四节 #4）
-    assert _targets("novel-manager/cmd/main") == {"tests/test_gateway_binding.py"}
+def test_cmd_main_routes_to_gateway_binding_and_port_contract():
+    # 网关 socket 绑定一致性（第四节 #4）+ 三级端口优先级契约（settings.conf PORT >
+    # TRIM_SERVICE_PORT > 5000）：cmd/main 同时承载两份跨文件契约，双目标并跑。
+    assert _targets("novel-manager/cmd/main") == {
+        "tests/test_gateway_binding.py",
+        "tests/test_port_contract.py",
+    }
 
 
 def test_ui_config_routes_to_gateway_binding_test():
@@ -126,9 +133,24 @@ def test_upgrade_callback_routes_to_lifecycle_guard():
     assert _targets("novel-manager/cmd/upgrade_callback") == {"tests/test_lifecycle_guard.py"}
 
 
+# ── 打包面端口一致性契约（manifest service_port ↔ cmd/* 端口写入/优先级）────────
+def test_manifest_routes_to_port_contract():
+    # manifest 的 service_port 不再只是“仅提示（需 fnpack）”盲区：改动即跑端口契约回归。
+    assert _targets("novel-manager/manifest") == {"tests/test_port_contract.py"}
+    assert _mode("novel-manager/manifest") == "targeted"
+
+
+def test_install_callback_routes_to_port_contract():
+    assert _targets("novel-manager/cmd/install_callback") == {"tests/test_port_contract.py"}
+
+
+def test_config_callback_routes_to_port_contract():
+    assert _targets("novel-manager/cmd/config_callback") == {"tests/test_port_contract.py"}
+
+
 def test_other_lifecycle_scripts_remain_packaging_only():
     # 未建档的其余生命周期脚本仍回退到「需 appcenter-cli」打包提示（无自动化测试）
-    plan = route_paths(["novel-manager/cmd/install_callback"])
+    plan = route_paths(["novel-manager/cmd/install_init"])
     assert plan.mode == "noop"
     assert len(plan.packaging_notes) == 1
 
@@ -196,9 +218,10 @@ def test_report_artifacts_are_noop():
 
 
 def test_packaging_change_is_noop_but_noted():
-    plan = route_paths(["novel-manager/manifest"])
+    # manifest 已收敛为具体路由（见端口契约用例）；权限/资源与向导仍为打包提示。
+    plan = route_paths(["novel-manager/config/privilege", "novel-manager/wizard/install"])
     assert plan.mode == "noop"
-    assert len(plan.packaging_notes) == 1  # 有打包提示，但无自动化测试
+    assert len(plan.packaging_notes) == 2  # 有打包提示，但无自动化测试
 
 
 def test_no_changes_is_noop():
@@ -318,6 +341,19 @@ def test_js_test_routes_not_in_specific_route_keys():
     assert not (set(JS_TEST_ROUTES) & known_route_keys())
 
 
+def test_all_pytest_route_targets_point_to_real_files():
+    # 所有 pytest 路由目标必须真实存在（与 JS_TEST_ROUTES 的存在性守护同构）：
+    # 新建路由忘提交测试文件 / 改名未同步时，本地路由会指向不存在的用例，
+    # 而 CI 的 make check-all（全量、忽略路由）会静默地“少跑一份套件”——本断言
+    # 在 CI 检出（checkout 仅含受版本控制文件，存在即已提交）与本地都把该
+    # 漂移钉成回归失败。遵循本文件约定：纯断言、不运行子进程、不触碰 git。
+    for key, targets in known_route_map().items():
+        for t in targets:
+            assert os.path.isfile(os.path.join(_SERVER_DIR, t)), (
+                f"路由 {key} 指向不存在的测试文件：{t}（未入库/改名未同步？）"
+            )
+
+
 def test_static_js_doc_row_not_parsed_as_pytest_route():
     # AGENTS.md 第五节的 static/js 行故意不含 test_*.py，故不会被解析成 pytest 具体路由；
     # 若有人给该行加了 test_*.py，本断言失败，提醒同步在 check_routing 建立对应 pytest 路由。
@@ -403,6 +439,7 @@ def code_specific_routes():
         **SPECIFIC_ROUTES,
         **FPK_GATEWAY_ROUTES,
         **FPK_LIFECYCLE_ROUTES,
+        **FPK_PORT_ROUTES,
     }.items():
         merged[path] = frozenset(targets)
     return merged
@@ -566,9 +603,12 @@ def test_end_to_end_drift_on_synthetic_doc_vs_real_code():
 def _full_path_for_route_key(key):
     """把台账 route_key 还原为 route_paths 可识别的仓库根相对路径。
 
-    FPK 层键（``cmd/`` 、``app/ui/``）直接挂在 ``novel-manager/`` 下；其余为 server
-    相对键，需补 ``novel-manager/app/server/`` 前缀。
+    仓库根相对键（``novel-manager/`` 前缀，如 manifest）直接使用；FPK 层键
+    （``cmd/`` 、``app/ui/``）挂在 ``novel-manager/`` 下；其余为 server 相对键，
+    需补 ``novel-manager/app/server/`` 前缀。
     """
+    if key.startswith("novel-manager/"):
+        return key
     if key.startswith(("cmd/", "app/ui/")):
         return f"novel-manager/{key}"
     return f"novel-manager/app/server/{key}"

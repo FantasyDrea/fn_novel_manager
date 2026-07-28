@@ -266,6 +266,77 @@ class TestAuthDecorators:
             assert view() == "ok"
 
 
+class TestBooksDeleteEndpointAuthorization:
+    """真实端点 ``DELETE /api/books/<id>`` 的授权接线直接回归（高风险区 #3）。
+
+    TestAuthDecorators 只验证 require_admin 装饰器本身；本类把断言钉到
+    ``routes/books.py::delete_book`` 的真实路由上——若有人移除/替换该端点的
+    ``@require_admin``，这里的 401/403 断言即失败，使 routes/books.py 的
+    授权/删除改动在本地检查路由中获得直接回归（见 check_routing 台账）。
+    删除本身由 book_service 承担，此处用哨兵替换以聚焦授权层，不触及数据库。
+    """
+
+    @pytest.fixture
+    def books_client(self, monkeypatch):
+        """init_security + 真实 books 蓝图的最小应用（DEV_MODE=False）。"""
+        from flask import Flask
+        from server.routes import books
+        from server.utils.security import init_security
+
+        monkeypatch.setattr(config, "DEV_MODE", False, raising=False)
+        # 哨兵：授权通过后才会命中，避免真实删库逻辑/数据库依赖
+        monkeypatch.setattr(books.book_service, "delete_book", lambda book_id: None)
+
+        app = Flask(__name__)
+        app.config["SECRET_KEY"] = "pytest-app-secret"
+        app.config["TESTING"] = True
+        init_security(app)
+        app.register_blueprint(books.bp)
+        return app.test_client()
+
+    def test_anonymous_delete_book_returns_401(self, books_client):
+        # 匿名用户（无网关头）删除书籍 → require_admin 拦截 401
+        resp = books_client.delete("/api/books/1", environ_overrides=_UNTRUSTED_SOURCE)
+        assert resp.status_code == 401
+
+    def test_forged_admin_header_via_tcp_delete_book_rejected(self, books_client):
+        # 回退 TCP 端口伪造管理员头 → 不可信来源视为匿名 → 401
+        resp = books_client.delete(
+            "/api/books/1",
+            headers={
+                GATEWAY_HEADER_USERID: "1000",
+                GATEWAY_HEADER_ISADMIN: "true",
+            },
+            environ_overrides=_UNTRUSTED_SOURCE,
+        )
+        assert resp.status_code == 401
+
+    def test_trusted_non_admin_delete_book_returns_403(self, books_client):
+        # 可信来源 + 已认证非管理员 → 403（权限不足）
+        resp = books_client.delete(
+            "/api/books/1",
+            headers={
+                GATEWAY_HEADER_USERID: "1000",
+                GATEWAY_HEADER_ISADMIN: "false",
+            },
+            environ_overrides=_TRUSTED_SOURCE,
+        )
+        assert resp.status_code == 403
+
+    def test_trusted_admin_delete_book_allowed(self, books_client):
+        # 可信来源 + 网关管理员 → 通过授权闸门，到达视图并返回 200
+        resp = books_client.delete(
+            "/api/books/1",
+            headers={
+                GATEWAY_HEADER_USERID: "1000",
+                GATEWAY_HEADER_ISADMIN: "true",
+            },
+            environ_overrides=_TRUSTED_SOURCE,
+        )
+        assert resp.status_code == 200
+        assert resp.get_json()["book_id"] == 1
+
+
 class TestDevModeProductionGuardrail:
     """生产环境误开 DEV_MODE 认证旁路时的“快速失败”护栏。
 
