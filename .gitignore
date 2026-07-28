@@ -1,7 +1,8 @@
 # NovelManager —— 版本控制忽略清单
 # 依据 AGENTS.md 第六节：请勿提交运行时/数据/构建产物。
-# 说明：.qoder/better-loop/ 报告与 .trae/documents/ 计划有意保留在版本控制中，
-#       以便后续 Better Loop 窗口基于版本历史比较改进效果。
+# 说明：.qoder/better-loop/ 与 .qoder/better-harness/ 分析报告**不入版本控制**，
+#       既有报告已外迁归档至仓库外 ..\fn_novel_manager_reports_archive\（见 AGENTS.md 第六节）；
+#       .trae/documents/ 计划文档仍有意保留在版本控制中。
 
 # ── Python 虚拟环境 / 字节码 / 缓存 ───────────────────────────────────────────
 .venv/
@@ -48,11 +49,13 @@ package-lock.json
 .trae-cn/work/
 
 # ── 一次性临时产物（工具链诊断残留，非项目代码）───────────────────────────────
-# .tmp_*/ 覆盖如 app/server/.tmp_noruff_venv/ 等一次性临时 venv/目录；
-# _tmp_*.json 仅匹配 .qoder/better-harness/ 根下的中间产物，
-# 不影响 .qoder/better-harness/<日期>/ 下有意保留的正式报告目录。
+# .tmp_*/ 覆盖如 app/server/.tmp_noruff_venv/ 等一次性临时 venv/目录。
 .tmp_*/
-.qoder/better-harness/_tmp_*.json
+
+# ── AI 分析报告（better-loop / better-harness，不入库，外迁归档）─────────────
+# 报告目录（含其中间产物 _tmp_*.json）整体忽略；.qoder/settings.json 不受影响。
+.qoder/better-harness/
+.qoder/better-loop/
 
 # ── 操作系统 / 编辑器杂项 ─────────────────────────────────────────────────────
 .DS_Store
