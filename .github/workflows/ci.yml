@@ -3,11 +3,12 @@
 # 与本地 pre-commit 路由门禁互补：
 #   - 本地 pre-commit（scripts/hooks/pre-commit）：按 AGENTS.md 第五节“改动→用例”
 #     快速路由，仅跑受影响子集；并在 pytest 前对改动源码运行 ratchet lint（ruff）；
-#   - 本 CI：先对本次改动运行 ratchet lint（ruff，仅 utils/services/routes/models 下
-#     的改动 .py），再对 static/js 下前端脚本运行 eslint 全量审计，最后忽略路由
-#     运行**完整**套件（make check-all），覆盖 上传(分章/广告清洗)、导出(EPUB/TXT)、
+#   - 本 CI：先装齐 Python + Node 依赖，再对本次改动运行 ratchet lint（ruff + eslint +
+#     node:test，--strict：依赖缺失导致的门禁跳过在 CI 返回非零），随后对 static/js 下
+#     前端脚本运行 eslint 全量审计与 node:test 行为测试全量运行（make test-js），最后
+#     忽略路由运行**完整**套件（make check-all），覆盖 上传(分章/广告清洗)、导出(EPUB/TXT)、
 #     CSRF+网关鉴权、文本工具、路由自守护 等全部高风险区用例。
-#     任一 lint / eslint / 用例失败即整条流水线失败，阻断变更接收。
+#     任一 lint / eslint / JS 行为用例 / pytest 用例失败即整条流水线失败，阻断变更接收。
 #
 # 环境说明：
 #   - Python 3.12：对齐 novel-manager/manifest 的 install_dep_apps=python312；
@@ -56,11 +57,26 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt -r requirements-dev.txt
 
-      - name: Lint changed sources (ruff, ratchet)
+      - name: Set up Node.js
+        # 前端 eslint / node:test 门禁所需运行时。置于 ratchet lint 之前：装齐 JS 依赖后，
+        # lint 步骤的 --strict 才能保证“依赖缺失导致的门禁跳过”在 CI 一律非零而非静默。
+        # Node 22 (LTS)：make test-js 的 `node --test "tests/js/*.mjs"` 依赖 Node >=21 的
+        # test runner glob 支持；同时满足 eslint 9 的 Node >=18.18 要求。
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install JS deps (eslint + jsdom)
+        # 与 Python 侧一致：不提交锁文件，按 package.json 用 npm install 重装 eslint / jsdom。
+        run: npm install --no-fund --no-audit
+
+      - name: Lint changed sources (ruff + eslint + node:test, ratchet, strict)
         # 与本地 pre-commit 同源（scripts/run_checks.py --lint-only）：只对本次
         # push / PR 改动、位于 utils/services/routes/models 下的 .py 运行
-        # ruff check + format --check。ratchet 策略——新写/改动代码必须干净，历史存量
-        # 债务随触碰逐步偿还，避免全树门禁因历史格式差异卡死。base 取 PR 目标或 push
+        # ruff check + format --check，并对改动的 static/js 脚本跑 eslint / node:test。
+        # ratchet 策略——新写/改动代码必须干净，历史存量债务随触碰逐步偿还，避免全树
+        # 门禁因历史格式差异卡死。--strict：CI 属“依赖必须就绪”环境，任一门禁因依赖
+        # 缺失被跳过即失败（退出码 3）；本地默认降级行为不变。base 取 PR 目标或 push
         # 前序提交并回退到 merge-base；无可用 base（首推/浅克隆）时跳过。
         run: |
           BASE="${{ github.event.pull_request.base.sha }}"
@@ -69,27 +85,21 @@ jobs:
           if [ -n "$BASE" ] && git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
             MB=$(git merge-base "$BASE" HEAD 2>/dev/null || echo "$BASE")
             echo "Ratchet lint against base $MB"
-            python scripts/run_checks.py --lint-only --diff "$MB"
+            python scripts/run_checks.py --lint-only --strict --diff "$MB"
           else
             echo "No usable base ref (first push / shallow clone); skipping ratchet lint."
           fi
-
-      - name: Set up Node.js
-        # 前端 eslint 门禁所需运行时（对齐 eslint 9 的 Node >=18.18 要求）。
-        # 置于 ruff 步骤之后：此时尚未 npm install，ruff 步骤的 --lint-only 中的 eslint
-        # 因 node_modules 缺失而优雅跳过，两条门禁互不重叠。
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-
-      - name: Install JS lint deps (eslint)
-        # 与 Python 侧一致：不提交锁文件，按 package.json 用 npm install 重装 eslint。
-        run: npm install --no-fund --no-audit
 
       - name: Lint frontend scripts (eslint, full)
         # 对 static/js 下前端脚本做全量只读审计（与 make check-all “忽略路由跑完整套件”
         # 同理）：任一 eslint 问题即失败，阻断变更接收。与 make lint-js 同源。
         run: make lint-js
+
+      - name: Run frontend behavior tests (node:test, full)
+        # 全量运行已建档的前端行为测试（tests/js/*.mjs，node:test + jsdom），使权威 CI
+        # 门禁真正覆盖 JS_TEST_ROUTES 建档用例（upload.js / reader.js），而非仅依赖
+        # 本地按路由触发。任一行为用例失败即失败。与 make test-js 同源。
+        run: make test-js
 
       - name: Run high-risk gate (full suite)
         # PY=python 覆盖 Makefile 默认的 Windows venv 解释器路径；

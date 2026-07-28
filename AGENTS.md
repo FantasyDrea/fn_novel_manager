@@ -105,20 +105,24 @@
 > `run_checks.py` 运行结束的摘要中显式列出（门禁名 + 跳过原因），默认仅留痕、不影响
 > 退出码；加 `--strict` 后任一门禁因依赖缺失被跳过即返回非零（退出码 3），供 CI /
 > pre-commit 在“依赖必须就绪”的环境按需启用（ratchet 策略与门禁内容均不变）。
-> 全树审计见 `make lint`。
+> **CI 已启用 `--strict`**：`.github/workflows/ci.yml` 的 ratchet lint 步骤先装齐 Node / npm
+> 依赖后以 `--lint-only --strict` 运行，依赖缺失导致的跳过在 CI 一律非零；本地默认
+> 降级行为不变。全树审计见 `make lint`。
 >
 > **前端 Lint 门禁（eslint，与路由并行）**：`run_checks.py` 会对本次改动中位于 `static/js`
 > 下的 `.js` 运行 eslint（配置 `app/server/eslint.config.mjs` / `package.json`，规则基线为
 > eslint recommended + 放宽 `no-unused-vars.caughtErrors`）。降级策略与 ruff 一致：未装
 > node / eslint 依赖的机器跳过，一旦就绪即强制执行；`make check` / `make lint-changed` 均已接入，
-> 全量审计见 `make lint-js`。CI（`.github/workflows/ci.yml`）另设 Node 安装 + `make lint-js`
-> 全量审计步骤（与 `make check-all` 同为权威门禁）。前端脚本走 eslint 而非 pytest，故本节
+> 全量审计见 `make lint-js`。CI（`.github/workflows/ci.yml`）另设 Node 22 安装 + `make lint-js`
+> 全量审计与 `make test-js` 全量行为测试步骤（与 `make check-all` 同为权威门禁）。前端脚本走 eslint 而非 pytest，故本节
 > 路由表中 `static/js/**` 行以 eslint 为检查方式（不映射到 `test_*.py`）。
 >
 > **前端行为测试门禁（node:test + jsdom，与路由并行）**：对已在 `check_routing.py::JS_TEST_ROUTES`
 > 建档的页面脚本（`static/js/pages/upload.js` → `tests/js/test_upload.mjs`、
 > `static/js/pages/reader.js` → `tests/js/test_reader.mjs`），`run_checks.py` 在 eslint 之外
-> 还会运行 `node --test` 行为用例（`make check` 已接入，全量运行见 `make test-js`）。降级策略
+> 还会运行 `node --test` 行为用例（`make check` 已接入，全量运行见 `make test-js`；
+> 权威 CI 门禁已在 eslint 全量审计之后追加 `make test-js` 全量运行步骤，注意其
+> `node --test "tests/js/*.mjs"` glob 需 Node >=21，CI 固定 Node 22 LTS）。降级策略
 > 与 eslint 一致：未装 node / jsdom 的机器跳过，一旦就绪即强制执行。新增**含交互逻辑**的页面
 > 脚本时，请参照 `tests/js/test_upload.mjs` 的 node:test + jsdom 范式建立行为用例并在
 > `JS_TEST_ROUTES` 注册（`tests/test_check_routing.py` 会校验路由两端文件真实存在）；
