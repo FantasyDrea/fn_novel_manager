@@ -76,8 +76,18 @@ jobs:
         # ruff check + format --check，并对改动的 static/js 脚本跑 eslint / node:test。
         # ratchet 策略——新写/改动代码必须干净，历史存量债务随触碰逐步偿还，避免全树
         # 门禁因历史格式差异卡死。--strict：CI 属“依赖必须就绪”环境，任一门禁因依赖
-        # 缺失被跳过即失败（退出码 3）；本地默认降级行为不变。base 取 PR 目标或 push
-        # 前序提交并回退到 merge-base；无可用 base（首推/浅克隆）时跳过。
+        # 缺失被跳过即失败（退出码 3）；本地默认降级行为不变。
+        #
+        # base 解析三级回退（仅 workflow 层，不改 run_checks.py 默认行为）：
+        #   1. 事件 base（PR 目标 / push 前序提交）可用 → 回退到 merge-base 后按 diff
+        #      跑 ratchet lint（既有路径，行为不变）；
+        #   2. 事件 base 不可用（新分支首推 event.before 全零 / force-push 后对象丢失）
+        #      但与默认分支存在 merge-base → 以该 merge-base 为基准跑 ratchet lint
+        #      （仍是真实 base diff，ratchet 语义不变）；
+        #   3. 与默认分支也无共同历史（孤儿分支首推等）→ 不再静默跳过：发出
+        #      ::warning:: 显式注解，并回退为对 HEAD 上 utils/services/routes/models
+        #      全部 .py（git ls-files 生成）跑 --changed 全量 lint（存量债务未清前
+        #      该分支会失败，属预期：无 base 可棘轮时宁严勿静默）。
         run: |
           BASE="${{ github.event.pull_request.base.sha }}"
           [ -z "$BASE" ] && BASE="${{ github.event.before }}"
@@ -87,7 +97,21 @@ jobs:
             echo "Ratchet lint against base $MB"
             python scripts/run_checks.py --lint-only --strict --diff "$MB"
           else
-            echo "No usable base ref (first push / shallow clone); skipping ratchet lint."
+            DEFAULT_BRANCH="${{ github.event.repository.default_branch }}"
+            [ -z "$DEFAULT_BRANCH" ] && DEFAULT_BRANCH=master
+            MB=$(git merge-base "origin/${DEFAULT_BRANCH}" HEAD 2>/dev/null || true)
+            if [ -n "$MB" ]; then
+              echo "Event base unusable; ratchet lint against merge-base with origin/${DEFAULT_BRANCH}: $MB"
+              python scripts/run_checks.py --lint-only --strict --diff "$MB"
+            else
+              echo "::warning title=Ratchet lint fallback::No usable base ref (orphan branch / no merge-base with origin/${DEFAULT_BRANCH}); falling back to full-HEAD lint of utils/services/routes/models."
+              FILES=$(git ls-files -- 'utils/*.py' 'services/*.py' 'routes/*.py' 'models/*.py')
+              if [ -n "$FILES" ]; then
+                python scripts/run_checks.py --lint-only --strict --changed $FILES
+              else
+                echo "::warning title=Ratchet lint fallback::No tracked .py under utils/services/routes/models at HEAD; nothing to lint."
+              fi
+            fi
           fi
 
       - name: Lint frontend scripts (eslint, full)
