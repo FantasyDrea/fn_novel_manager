@@ -1,8 +1,9 @@
-# NovelManager —— 版本控制忽略清单
-# 依据 AGENTS.md 第六节：请勿提交运行时/数据/构建产物。
-# 说明：.qoder/better-loop/ 与 .qoder/better-harness/ 分析报告**不入版本控制**，
-#       既有报告已外迁归档至仓库外 ..\fn_novel_manager_reports_archive\（见 AGENTS.md 第六节）；
-#       .trae/documents/ 计划文档仍有意保留在版本控制中。
+﻿# NovelManager —— 版本控制忽略清单
+# 请勿提交运行时/数据/构建产物；本地专属文件见文末忽略段。
+# 说明：.qoder/better-loop/ 与 .qoder/better-harness/ 分析报告不入版本控制，
+#       既有报告已外迁归档至仓库外 ..\fn_novel_manager_reports_archive\；
+#       AGENTS.md 因门禁测试依赖（tests/test_check_routing.py 读取真实文件）暂保留
+#       入库，待移除安排就绪后即由文末规则接管；.trae/ 为本地专属目录，整体不入库。
 
 # ── Python 虚拟环境 / 字节码 / 缓存 ───────────────────────────────────────────
 .venv/
@@ -53,7 +54,7 @@ package-lock.json
 .tmp_*/
 
 # ── AI 分析报告（better-loop / better-harness，不入库，外迁归档）─────────────
-# 报告目录（含其中间产物 _tmp_*.json）整体忽略；.qoder/settings.json 不受影响。
+# 报告目录（含其中间产物 _tmp_*.json）整体忽略；.qoder/ 整目录已在文末整体忽略。
 .qoder/better-harness/
 .qoder/better-loop/
 
@@ -62,3 +63,12 @@ package-lock.json
 Thumbs.db
 *.swp
 *~
+
+# ============================================
+# 本地专属文件（不上传到远程仓库）
+# ============================================
+# AI 智能体导航文档（含环境特定路径和凭证提示）；当前仍入库，规则为未来移除预留
+AGENTS.md
+# AI 工具本地配置和分析报告目录
+.qoder/
+.trae/
